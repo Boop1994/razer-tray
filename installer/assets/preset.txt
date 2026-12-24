@@ -1,0 +1,2 @@
+# razer-tray equalizer — active preset: Flat (bypass)
+# Written automatically by razer-tray; change it from the tray menu.
