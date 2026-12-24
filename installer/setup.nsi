@@ -12,6 +12,8 @@
 ; Build: see build.ps1 in this folder.
 
 !include "MUI2.nsh"
+!include "LogicLib.nsh"
+!include "nsDialogs.nsh"
 
 ; Blue three-snake mark for the installer exe, wizard pages and uninstaller.
 ; Shortcuts inherit it from razer-tray.exe (icon resource embedded via build.rs).
@@ -24,10 +26,10 @@ OutFile "..\dist\razer-tray-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\razer-tray"
 RequestExecutionLevel admin
 
-VIProductVersion "1.1.0.0"
+VIProductVersion "1.2.0.0"
 VIAddVersionKey "ProductName" "razer-tray"
-VIAddVersionKey "ProductVersion" "1.1.0.0"
-VIAddVersionKey "FileVersion" "1.1.0.0"
+VIAddVersionKey "ProductVersion" "1.2.0.0"
+VIAddVersionKey "FileVersion" "1.2.0.0"
 VIAddVersionKey "FileDescription" "razer-tray setup (Razer tray app + Equalizer APO)"
 VIAddVersionKey "LegalCopyright" "MIT"
 VIAddVersionKey "Comments" "Bundles Equalizer APO (sourceforge.net/projects/equalizerapo)"
@@ -38,15 +40,44 @@ VIAddVersionKey "Comments" "Bundles Equalizer APO (sourceforge.net/projects/equa
 
 Var APOROOT
 Var CFGDIR
+Var INSTALL_APO
+Var DIALOG_APO_CHECK
 
-!define MUI_WELCOMEPAGE_TEXT "This wizard installs razer-tray, a small tray app for your Razer devices, together with Equalizer APO so the equalizer presets in the tray menu actually work.$\r$\n$\r$\nClick Next to continue."
+!define MUI_WELCOMEPAGE_TEXT "This wizard installs razer-tray, a small tray app for your Razer devices.$\r$\n$\r$\nOn the next screen you can choose whether to also install the bundled Equalizer APO audio engine - it is only needed for the Equalizer presets in the tray menu.$\r$\n$\r$\nClick Next to continue."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
+Page custom APOOptionsPage APOOptionsPageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+; ------------------------------------------------------------------
+; Optional-components page: the bundled Equalizer APO audio engine is
+; only needed for the equalizer presets, so make it a user choice.
+; ------------------------------------------------------------------
+Function APOOptionsPage
+    !insertmacro MUI_HEADER_TEXT "Optional components" "Equalizer APO (audio engine for the tray's Equalizer presets)"
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+        Abort
+    ${EndIf}
+    ${NSD_CreateCheckbox} 0 8u 100% 14u "Install Equalizer APO (bundled, silent) so the Equalizer presets work"
+    Pop $DIALOG_APO_CHECK
+    ${NSD_SetState} $DIALOG_APO_CHECK ${BST_CHECKED}
+    nsDialogs::Show
+FunctionEnd
+
+Function APOOptionsPageLeave
+    ${NSD_GetState} $DIALOG_APO_CHECK $0
+    ${If} $0 == ${BST_CHECKED}
+        StrCpy $INSTALL_APO "1"
+    ${Else}
+        StrCpy $INSTALL_APO "0"
+    ${EndIf}
+FunctionEnd
 
 Section "Install" SecMain
 
@@ -66,6 +97,7 @@ Section "Install" SecMain
     ;    bundled copy silently. $APOROOT ends up empty if not installed.
     ; ------------------------------------------------------------------
     StrCpy $APOROOT ""
+    ${If} $INSTALL_APO == "1"
     ExecWait '"$INSTDIR\rt-helper.exe" path-exists "${APO_X64}"'
     IfFileExists "$TEMP\rt-marker" apo_have_x64 apo_try_x86
 
@@ -102,6 +134,7 @@ Section "Install" SecMain
         StrCpy $APOROOT ""
 
     apo_done:
+    ${EndIf}
 
     ; ------------------------------------------------------------------
     ; 3. Shortcuts + run at startup (always, even without Equalizer APO)
@@ -174,7 +207,7 @@ Section "Install" SecMain
     ; ------------------------------------------------------------------
     WriteUninstaller "$INSTDIR\Uninstall razer-tray.exe"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayName" "razer-tray"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayVersion" "1.1.0.0"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayVersion" "1.2.0.0"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "Publisher" "razer-tray"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "InstallLocation" "$INSTDIR"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayIcon" "$INSTDIR\razer-tray.exe"
