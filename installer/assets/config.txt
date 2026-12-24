@@ -1,0 +1,11 @@
+# razer-tray equalizer — base configuration (managed by razer-tray).
+# The active preset lives in preset.txt and is rewritten by the tray app.
+# If your speaker has a different name, change the word after 'Device:'
+# to something that appears in its Windows device name.
+#
+# Live-reload watch: the tray bumps this registry value and Equalizer APO
+# re-reads this config immediately (no reboot).
+Eval: readRegDWORD("HKEY_LOCAL_MACHINE\\SOFTWARE\\RazerTray\\Equalizer", "Reload")
+
+Device: Mako
+Include: preset.txt
