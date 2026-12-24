@@ -23,22 +23,25 @@ contains everything (the tray app *and* the Equalizer APO audio engine), so
 there's nothing else to download. It asks for administrator permission once
 (UAC), then you click through:
 
-**Welcome → Next → (choose a folder, optional) → Install → Finish.**
+**Welcome → Next → (choose a folder, optional) → Optional components → Install → Finish.**
 
 The wizard:
 
 1. Installs `razer-tray.exe` to `%LOCALAPPDATA%\Programs\razer-tray\` and puts
    shortcuts on your **Desktop** and in the **Start menu**.
-2. Silently installs the bundled **Equalizer APO** — the free, open-source
-   audio engine the EQ rides on (no Peace GUI, no Synapse). If an Equalizer APO
-   is already present it's reused, not reinstalled.
+2. On an **Optional components** screen, asks whether to install the bundled
+   **Equalizer APO** — the free, open-source audio engine the EQ rides on (no
+   Peace GUI, no Synapse). Ticked by default; untick it if you don't want the
+   equalizer presets (everything else still installs). If an Equalizer APO is
+   already present it's reused, not reinstalled.
 3. Writes the EQ base config + the Flat preset, wires a live-reload registry
    watch, grants your user write access to it, enables "start with Windows",
    and restarts the audio service.
 4. Adds an entry to **Settings → Apps → Installed apps** ("razer-tray") so you
    can uninstall cleanly later.
 
-The **one manual step**: a *Device Selector* window opens near the end — tick
+The **one manual step** (only when you installed Equalizer APO): a *Device
+Selector* window opens near the end — tick
 **"Speakers (Mako X)"** (the device you want EQ'd), close it, then click **OK**.
 That attaches Equalizer APO to your speakers; Windows won't do that click for
 you. It stays attached across reboots.
