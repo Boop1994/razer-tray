@@ -1,0 +1,39 @@
+[package]
+name = "razer-tray"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight zero-dependency-on-Synapse Razer USB HID tray utility for Windows 11"
+license = "MIT"
+
+[dependencies]
+# Native Windows tray icon (no Electron/WebView). Re-exports muda for menus.
+tray-icon = "0.28"
+
+# Direct Windows HID API (HidD_SetFeature / HidD_GetFeature / SetupDi enumeration).
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_Devices_HumanInterfaceDevice",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Controls_Dialogs",   # ChooseColorW: native colour picker for static RGB
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Dwm",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+] }
+
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+anyhow = "1"
+
+[profile.release]
+opt-level = "z"      # optimise for binary size (zero-bloat)
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
