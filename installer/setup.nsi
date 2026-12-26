@@ -26,10 +26,10 @@ OutFile "..\dist\razer-tray-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\razer-tray"
 RequestExecutionLevel admin
 
-VIProductVersion "1.2.0.0"
+VIProductVersion "1.3.0.0"
 VIAddVersionKey "ProductName" "razer-tray"
-VIAddVersionKey "ProductVersion" "1.2.0.0"
-VIAddVersionKey "FileVersion" "1.2.0.0"
+VIAddVersionKey "ProductVersion" "1.3.0.0"
+VIAddVersionKey "FileVersion" "1.3.0.0"
 VIAddVersionKey "FileDescription" "razer-tray setup (Razer tray app + Equalizer APO)"
 VIAddVersionKey "LegalCopyright" "MIT"
 VIAddVersionKey "Comments" "Bundles Equalizer APO (sourceforge.net/projects/equalizerapo)"
@@ -190,7 +190,7 @@ Section "Install" SecMain
     IfFileExists "$TEMP\rt-marker" ds_prompt ds_end
     ds_prompt:
         Delete "$TEMP\rt-marker"
-        MessageBox MB_OK|MB_ICONINFORMATION "Equalizer APO's Device Selector should now be open.$\n$\n1. Tick the box next to your speaker (for example 'Speakers (Mako X)').$\n2. Close the Device Selector window.$\n3. Click OK here.$\n$\nThis one-time tick is what makes Windows run audio through the equalizer. It stays ticked across reboots."
+        MessageBox MB_OK|MB_ICONINFORMATION "Equalizer APO's Device Selector should now be open.$\n$\n1. Tick the box next to the device your audio plays through - any speaker or headphones, any brand (for example 'Speakers (Mako X)').$\n2. Close the Device Selector window.$\n3. Click OK here.$\n$\nThis one-time tick is what makes Windows run audio through the equalizer. It stays ticked across reboots."
         ; Restart the audio service so the freshly attached APO is picked up.
         ExecWait '"$INSTDIR\rt-helper.exe" restart-audio'
     ds_end:
@@ -207,7 +207,7 @@ Section "Install" SecMain
     ; ------------------------------------------------------------------
     WriteUninstaller "$INSTDIR\Uninstall razer-tray.exe"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayName" "razer-tray"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayVersion" "1.2.0.0"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayVersion" "1.3.0.0"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "Publisher" "razer-tray"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "InstallLocation" "$INSTDIR"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayIcon" "$INSTDIR\razer-tray.exe"

@@ -7,6 +7,7 @@
 mod caps;
 mod config;
 mod equalizer;
+mod pngw;
 mod protocol;
 mod tray;
 mod uidlg;
@@ -72,7 +73,38 @@ NO POWERSHELL NEEDED: everything above is reachable from the tray menu.
     );
 }
 
+/// Per-monitor DPI awareness, set before any window exists so the UI is
+/// crisp at 125/150/200 % scaling instead of bitmap-stretched. Falls back to
+/// the legacy API on old builds; both are resolved at runtime because this
+/// windows-sys version doesn't re-export them.
+fn enable_dpi_awareness() {
+    unsafe {
+        let h = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null());
+        if h.is_null() {
+            return;
+        }
+        if let Some(p) = windows_sys::Win32::System::LibraryLoader::GetProcAddress(
+            h,
+            b"SetProcessDpiAwarenessContext\0".as_ptr(),
+        ) {
+            let f: unsafe extern "system" fn(isize) -> i32 = std::mem::transmute(p);
+            // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (DPI_AWARENESS_CONTEXT)-4
+            if f(-4) != 0 {
+                return;
+            }
+        }
+        if let Some(p) = windows_sys::Win32::System::LibraryLoader::GetProcAddress(
+            h,
+            b"SetProcessDPIAware\0".as_ptr(),
+        ) {
+            let f: unsafe extern "system" fn() -> i32 = std::mem::transmute(p);
+            f();
+        }
+    }
+}
+
 fn run() -> Result<()> {
+    enable_dpi_awareness();
     let args: Vec<String> = std::env::args().skip(1).collect();
 
     if args.iter().any(|a| a == "-h" || a == "--help") {
@@ -152,6 +184,34 @@ fn run() -> Result<()> {
         return Ok(());
     }
 
+    if let Some(i) = args.iter().position(|a| a == "--dlg-png") {
+        // Hidden dev aid: open the Custom DPI dialog, screenshot it to a PNG
+        // and close it again, so the real rendering can be inspected.
+        let out = args
+            .get(i + 1)
+            .filter(|s| !s.starts_with('-'))
+            .cloned()
+            .unwrap_or_else(|| std::env::temp_dir().join("rt-dlg.png").to_string_lossy().into_owned());
+        std::env::set_var("RT_UIDLG_LOG", "1");
+        return uidlg::debug_shot(&out);
+    }
+
+    if let Some(i) = args.iter().position(|a| a == "--dlg-click") {
+        // Hidden dev aid: open the dialog and click OK with a real synthetic
+        // mouse click; result goes to a file (default %TEMP%).
+        let out = args
+            .get(i + 1)
+            .filter(|s| !s.starts_with('-'))
+            .cloned()
+            .unwrap_or_else(|| {
+                std::env::temp_dir()
+                    .join("rt-dlg-click.txt")
+                    .to_string_lossy()
+                    .into_owned()
+            });
+        return uidlg::debug_click(Some(out));
+    }
+
     if let Some(i) = args.iter().position(|a| a == "--uidlg-selftest") {
         // Hidden dialog smoke test: result goes to a file (default %TEMP%).
         let out = args
@@ -164,7 +224,7 @@ fn run() -> Result<()> {
                     .to_string_lossy()
                     .into_owned()
             });
-        return uidlg::run_selftest(&out);
+        return uidlg::run_selftest(Some(out));
     }
 
     let cfg = config::Config::load()?;
@@ -256,6 +316,7 @@ fn run() -> Result<()> {
         poll_caps: caps.polling,
         snap_caps: caps.snap,
         battery: None,
+        batteries: Vec::new(),
         startup: config::startup_enabled(),
         active_eq: eq_preset,
         eq_ready: equalizer::is_ready(),

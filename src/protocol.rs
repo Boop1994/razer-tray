@@ -797,6 +797,18 @@ pub struct RazerBus {
     inner: Mutex<BusInner>,
 }
 
+/// One entry of the multi-device battery pass (see [`RazerBus::batteries`]).
+#[derive(Debug, Clone)]
+pub struct DeviceBattery {
+    /// Profile name ("Razer Viper V3 Pro").
+    pub name: &'static str,
+    pub kind: DeviceKind,
+    /// `None` = the device did not answer the battery query (wired-only
+    /// model, deep sleep, or no battery surface at all) — callers hide it
+    /// rather than show a bogus number.
+    pub pct: Option<u8>,
+}
+
 impl RazerBus {
     pub fn new(cfg: &Config) -> Self {
         Self {
@@ -1076,6 +1088,54 @@ impl RazerBus {
         let f = self.transact_on(|p| p.supports_battery, "battery reports", 0x07, 0x80, &[], None)?;
         let raw = u16::from_be_bytes([f.args[0], f.args[1]]);
         Ok(percent_from_raw(raw))
+    }
+
+    /// Query every connected device's battery in ONE pass (tray menu readout).
+    /// Class 0x07 id 0x80 on every connection regardless of
+    /// the profile's `supports_battery` flag: the Huntsman V3 Pro TKL profile
+    /// ships wired-only, but the wireless variant does answer, and probing is
+    /// cheap (a wired board refuses the query with a status error in one
+    /// round-trip). Duplicate interfaces of the same model (the V3 Pro's
+    /// wired/wireless twin pair) collapse to one entry, live link preferred.
+    /// Devices that do not answer come back with `pct: None`.
+    pub fn batteries(&self) -> Vec<DeviceBattery> {
+        let mut inner = self.inner.lock().unwrap();
+        let mut order: Vec<usize> = (0..inner.conns.len()).collect();
+        order.sort_by_key(|i| !inner.conns[*i].live); // stable: live twins first
+        let mut seen: Vec<&'static str> = Vec::new();
+        let mut out: Vec<DeviceBattery> = Vec::new();
+        for i in order {
+            if seen.contains(&inner.conns[i].profile.key) {
+                continue;
+            }
+            seen.push(inner.conns[i].profile.key);
+            // Pace commands: ≥7 ms apart (standard inter-command timing).
+            let wait = Duration::from_millis(7).saturating_sub(inner.last_cmd.elapsed());
+            if !wait.is_zero() {
+                sleep(wait);
+            }
+            let frame = RazerFrame::build(
+                inner.conns[i].profile.transaction_id,
+                0x07,
+                0x80,
+                &[],
+                inner.crc_from,
+            );
+            let pct = match raw_transact(&inner.conns[i].handle, &frame, inner.crc_from, TX_BUDGET)
+            {
+                Ok(f) if f.status == STATUS_OK && f.args.len() >= 2 => {
+                    Some(percent_from_raw(u16::from_be_bytes([f.args[0], f.args[1]])))
+                }
+                _ => None, // asleep, wired-only, or status error — no readout
+            };
+            inner.last_cmd = Instant::now();
+            out.push(DeviceBattery {
+                name: inner.conns[i].profile.name,
+                kind: inner.conns[i].profile.kind,
+                pct,
+            });
+        }
+        out
     }
 
     /// Current DPI (X, Y). Class 0x04 id 0x85 — response layout UNCONFIRMED;
@@ -1534,11 +1594,13 @@ fn poll_rate_from_code(code: u8, hyper: bool) -> u32 {
 }
 
 /// Battery raw (0..=255 scale, or already a percentage when ≤100) → percent.
+/// Clamped at 100: a bogus raw above the 0..=255 scale would otherwise wrap
+/// through `as u8` and show a nonsense number.
 fn percent_from_raw(raw: u16) -> u8 {
     match raw {
         0 => 0,
         r if r <= 100 => r as u8,
-        r => (r as u32 * 100 / 255) as u8,
+        r => ((r as u32 * 100 / 255).min(100)) as u8,
     }
 }
 

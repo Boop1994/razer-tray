@@ -13,7 +13,7 @@ device and pin it via `[device_overrides]`):
 | Razer Viper V3 Pro (wired, PID `0x00C0`) | PID confirmed |
 | Razer Viper V3 Pro (wireless dongle, PID `0x00C1`) | PID confirmed |
 | Razer Huntsman V3 Pro TKL (PID `0x02A7`) | PID confirmed (Snap Tap keyboard) |
-| Razer Mako X speakers | EQ via Equalizer APO (bundled in `razer-tray-setup.exe`) |
+| Razer speakers (Mako X verified) | EQ via Equalizer APO (bundled; optional in the installer) |
 
 ## Install (normal Windows setup wizard)
 
@@ -41,10 +41,14 @@ The wizard:
    can uninstall cleanly later.
 
 The **one manual step** (only when you installed Equalizer APO): a *Device
-Selector* window opens near the end — tick
-**"Speakers (Mako X)"** (the device you want EQ'd), close it, then click **OK**.
-That attaches Equalizer APO to your speakers; Windows won't do that click for
-you. It stays attached across reboots.
+Selector* window opens near the end, listing every playback device on the
+machine. Tick the one your audio actually plays through — **any speaker or
+headphones, any brand** ("Speakers (Mako X)" is just the wizard's example;
+"Speakers (Realtek…)" or a USB DAC count just as well), close it, then click
+**OK**. That attaches Equalizer APO to that device; Windows won't do that click
+for you, and it stays attached across reboots. If your speakers aren't Razer
+Mako X, also set `eq_device` (config reference below) to a substring of their
+Windows name.
 
 Afterwards the snake emblem sits in the tray (check the `^` overflow flyout if
 Windows hides it). Right-click menu:
@@ -135,7 +139,7 @@ Windows", and "Exit" (releases the HID handle and removes the icon cleanly).
 | Key | Default | Meaning |
 |---|---|---|
 | `apply_on_startup` | `true` | apply settings when the tray starts |
-| `eq_device` | `"Mako"` | substring that must appear in your speaker's Windows device name (the Equalizer APO `Device:` match) |
+| `eq_device` | `"Mako"` | substring that must appear in your speaker's Windows device name (the Equalizer APO `Device:` match) — the default only fits Razer Mako X; use e.g. `"Realtek"` or `"Speakers"` for anything else |
 | `eq_preset` | `"flat"` | EQ preset applied on startup: `flat` / `bass-boost` / `bright` / `v-shape` / `vocal` / `deep-bass` |
 | `dpi_preset_default` | `1550` | DPI applied on startup / re-apply — the tray's "Custom DPI…" item rewrites this key in place (comments preserved) |
 | `polling_rate_hz` | `1000` | 1000/2000/4000/8000 (4000/8000 need HyperPolling) |
