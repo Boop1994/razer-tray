@@ -16,7 +16,10 @@ fn main() {
         let ico_fwd = ico.display().to_string().replace('\\', "/");
         let rc = out_dir.join("razer-tray.rc");
         let obj = out_dir.join("razer-tray.res.o");
-        std::fs::write(&rc, format!("MAINICON ICON \"{ico_fwd}\"\n")).expect("write resource.rc");
+        // Numeric id 1: Explorer / LoadImage look for the icon GROUP at id 1;
+        // a named token like MAINICON leaves the group missing (exe then shows
+        // the generic blank icon — user report 2026-12-29).
+        std::fs::write(&rc, format!("1 ICON \"{ico_fwd}\"\n")).expect("write resource.rc");
         match std::process::Command::new("windres.exe")
             .args(["-O", "coff", "-o", obj.to_str().unwrap(), rc.to_str().unwrap()])
             .status()

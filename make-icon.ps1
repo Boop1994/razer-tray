@@ -57,10 +57,10 @@ for ($i = 0; $i -lt $px.Length; $i += 4) {
 [System.Runtime.InteropServices.Marshal]::Copy($px, 0, $data.Scan0, $px.Length)
 $bmp.UnlockBits($data)
 
-# NOTE: no background badge. Task Manager borrows this tray icon for
-# windowless processes, so on a light Task Manager theme a transparent
-# white-on-transparent emblem reads as a blank square — accepted trade-off
-# for the clean native tray look (user decision, 2026-12-24).
+# NOTE: no badge. An earlier revision painted a near-black rounded square
+# behind the emblem; the user reported the black background as unwanted
+# (2026-12-29). The keyed emblem alone (blue->purple gradient on full
+# transparency) is the icon everywhere now: tray, exe, desktop, Start menu.
 
 # ---- keyed master preview ----------------------------------------------------
 $bmp.Save((Join-Path $assets "snake-1200.png"), [System.Drawing.Imaging.ImageFormat]::Png)

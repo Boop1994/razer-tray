@@ -1,6 +1,6 @@
 [package]
 name = "razer-tray"
-version = "1.3.0"
+version = "1.3.1"
 edition = "2021"
 description = "Lightweight zero-dependency-on-Synapse Razer USB HID tray utility for Windows 11"
 license = "MIT"
@@ -21,6 +21,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Dwm",
+    "Win32_Media_Audio",          # waveOut keep-alive stream (keep speakers awake)
     "Win32_System_Console",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",

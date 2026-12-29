@@ -7,6 +7,7 @@
 mod caps;
 mod config;
 mod equalizer;
+mod keepalive;
 mod pngw;
 mod protocol;
 mod tray;
@@ -52,8 +53,10 @@ TRAY MENU (right-click the icon):
     The menu only offers what the connected devices support: DPI presets up to
     the sensor ceiling, polling rates the firmware accepts, Snap Tap on Huntsman
     V3 Pro keyboards only. Plus battery + status readouts, RGB presets,
-    "Device scan (report)"  -> same as --probe, saved to a file + opened in Notepad
-    "Open config.toml", "Start with Windows" toggle, "Exit"
+    "Refresh device" (re-detect after sleep/wake or unplug),
+    "Re-apply settings now", "Start with Windows" toggle,
+    "Keep speakers awake" (near-inaudible dither so Razer speakers never
+    drop into standby), "Exit"
 
   CUSTOM DPI:
     Type any value from 50 up to the device's sensor maximum (shown in the
@@ -67,6 +70,10 @@ TRAY MENU (right-click the icon):
     --batttest              -> battery path diagnostic: connect + read the
                                battery 6x through the tray's own bus path,
                                printing every error verbatim
+    --refresh               -> exercise the "Refresh device" path headlessly:
+                               drop handles, re-enumerate, read battery back
+    --keepalive             -> exercise the "Keep speakers awake" stream:
+                               open the default output, dither 3 s, stop
 
 NO POWERSHELL NEEDED: everything above is reachable from the tray menu.
 "#
@@ -168,6 +175,47 @@ fn run() -> Result<()> {
             }
             std::thread::sleep(std::time::Duration::from_secs(2));
         }
+        return Ok(());
+    }
+
+    // --refresh: exercise the tray's "Refresh device" path headlessly — drop
+    // handles, re-enumerate from scratch, read the battery back. Verifies the
+    // sleep/wake recovery without clicking the menu.
+    if args.iter().any(|a| a == "--refresh") {
+        let cfg = config::Config::load()?;
+        let bus = protocol::RazerBus::new(&cfg);
+        match bus.reconnect() {
+            Ok(name) => {
+                println!("refresh: reconnected to {name}");
+                let list = bus.batteries();
+                if list.is_empty() {
+                    println!("battery: no device answered");
+                } else {
+                    for b in &list {
+                        match b.pct {
+                            Some(p) => println!("battery: {} {}%", b.name, p),
+                            None => println!("battery: {} n/a", b.name),
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("refresh: no device found: {e:#}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
+
+    // --keepalive: exercise the "Keep speakers awake" stream headlessly —
+    // open the default output, run the dither for a few seconds, stop.
+    if args.iter().any(|a| a == "--keepalive") {
+        let amp = config::Config::load().map(|c| c.keepalive_dither).unwrap_or(2) as f32;
+        let ka = keepalive::KeepAlive::start(amp).map_err(anyhow::Error::msg)?;
+        println!("keep-alive: default output open, dither running 3 s");
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        drop(ka);
+        println!("keep-alive: stopped cleanly");
         return Ok(());
     }
 
@@ -318,6 +366,8 @@ fn run() -> Result<()> {
         battery: None,
         batteries: Vec::new(),
         startup: config::startup_enabled(),
+        keep_awake: false, // tray::run starts the stream when config says so
+        keepalive: None,
         active_eq: eq_preset,
         eq_ready: equalizer::is_ready(),
         status,

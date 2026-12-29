@@ -2110,8 +2110,3 @@ pub fn fx_sweep_lines(pid_filter: Option<u16>, crc_from: u8) -> Vec<String> {
     out
 }
 
-/// Report text for the tray "Device scan" menu item (saved to a file and
-/// opened in Notepad — no console needed).
-pub fn probe_report() -> String {
-    probe_lines().join("\r\n")
-}

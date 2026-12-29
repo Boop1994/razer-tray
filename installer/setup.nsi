@@ -26,10 +26,10 @@ OutFile "..\dist\razer-tray-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\razer-tray"
 RequestExecutionLevel admin
 
-VIProductVersion "1.3.0.0"
+VIProductVersion "1.3.1.0"
 VIAddVersionKey "ProductName" "razer-tray"
-VIAddVersionKey "ProductVersion" "1.3.0.0"
-VIAddVersionKey "FileVersion" "1.3.0.0"
+VIAddVersionKey "ProductVersion" "1.3.1.0"
+VIAddVersionKey "FileVersion" "1.3.1.0"
 VIAddVersionKey "FileDescription" "razer-tray setup (Razer tray app + Equalizer APO)"
 VIAddVersionKey "LegalCopyright" "MIT"
 VIAddVersionKey "Comments" "Bundles Equalizer APO (sourceforge.net/projects/equalizerapo)"
@@ -139,8 +139,10 @@ Section "Install" SecMain
     ; ------------------------------------------------------------------
     ; 3. Shortcuts + run at startup (always, even without Equalizer APO)
     ; ------------------------------------------------------------------
-    CreateShortcut "$DESKTOP\razer-tray.lnk" "$INSTDIR\razer-tray.exe" "" "$INSTDIR"
-    CreateShortcut "$SMPROGRAMS\razer-tray.lnk" "$INSTDIR\razer-tray.exe" "" "$INSTDIR"
+    ; iconfile must be the EXE — passing the install FOLDER makes Explorer
+    ; fall back to the generic blank icon (user report 2026-12-29)
+    CreateShortcut "$DESKTOP\razer-tray.lnk" "$INSTDIR\razer-tray.exe" "" "$INSTDIR\razer-tray.exe"
+    CreateShortcut "$SMPROGRAMS\razer-tray.lnk" "$INSTDIR\razer-tray.exe" "" "$INSTDIR\razer-tray.exe"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "razer-tray" "$INSTDIR\razer-tray.exe"
 
     ; ------------------------------------------------------------------
@@ -207,7 +209,7 @@ Section "Install" SecMain
     ; ------------------------------------------------------------------
     WriteUninstaller "$INSTDIR\Uninstall razer-tray.exe"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayName" "razer-tray"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayVersion" "1.3.0.0"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayVersion" "1.3.1.0"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "Publisher" "razer-tray"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "InstallLocation" "$INSTDIR"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayIcon" "$INSTDIR\razer-tray.exe"

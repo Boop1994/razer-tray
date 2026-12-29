@@ -116,6 +116,14 @@ pub struct Config {
     /// Substring of the speaker's Windows device name that Equalizer APO's
     /// `Device:` line matches on. "Mako" matches "Speakers (Mako X)".
     pub eq_device: String,
+    /// Keep the default output device (your speakers) awake with a
+    /// near-inaudible dither stream, so Razer speakers don't drop into
+    /// standby during silence. See src/keepalive.rs.
+    pub keep_speakers_awake: bool,
+    /// Dither level for the keep-awake stream, in 16-bit units. 2 = ±1 LSB
+    /// (~-96 dBFS, the inaudible quantization floor). Raise only if the
+    /// speakers still sleep at the floor; lower is always quieter.
+    pub keepalive_dither: u16,
     /// First byte included in the XOR CRC. 2 = spec default (bytes 2..=87).
     /// Some devices (openrazer-documented) expect 1 — flip to 1 if every
     /// command is rejected with BAD_CRC.
@@ -137,6 +145,8 @@ impl Default for Config {
             battery_poll_secs: 60,
             eq_preset: "flat".to_string(),
             eq_device: "Mako".to_string(),
+            keep_speakers_awake: true,
+            keepalive_dither: 2,
             crc_from: 2,
             device_overrides: HashMap::new(),
         }
@@ -183,6 +193,16 @@ eq_preset = "flat"
 # Substring of the speaker's Windows device name that the EQ targets.
 # "Mako" matches "Speakers (Mako X)". Change if your speaker is named otherwise.
 eq_device = "Mako"
+
+# Keep the default output (your speakers) awake. Razer speakers drop into
+# standby after a few minutes of silence; this plays a near-inaudible dither
+# so they (and Windows' USB audio power management) stay active.
+keep_speakers_awake = true
+
+# Dither level for that stream, in 16-bit units. 2 = ±1 LSB (~-96 dBFS,
+# inaudible quantization floor). Raise (e.g. to 16) only if the speakers
+# still sleep at the silent floor; the tray reports when it can't open audio.
+keepalive_dither = 2
 
 # First byte of the XOR CRC range. 2 = standard (bytes 2..=87).
 # Set to 1 only if --probe shows BAD_CRC on every response.
@@ -302,6 +322,16 @@ impl Config {
     pub fn save_rgb_color(&mut self, hex: &str) -> Result<()> {
         self.rgb_color = hex.to_string();
         self.write_lines(&[("rgb_color", format!("rgb_color = \"{hex}\""))])
+    }
+
+    /// Persist the "Keep speakers awake" toggle the same in-place way, so the
+    /// tray menu never clobbers the user's config comments.
+    pub fn save_keep_speakers_awake(&mut self, on: bool) -> Result<()> {
+        self.keep_speakers_awake = on;
+        self.write_lines(&[(
+            "keep_speakers_awake",
+            format!("keep_speakers_awake = {on}"),
+        )])
     }
 
     /// Ensure the file exists, then open it for editing. Returns its path so

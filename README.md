@@ -55,10 +55,13 @@ Windows hides it). Right-click menu:
 
 - **Equalizer** — Flat / Bass Boost / Bright / V-Shape / Vocal / Deep Bass.
   Clicking a preset writes it and applies within a moment — no reboot.
-- **Device scan (report)** — the same read-only probe as `--probe`, saved to
-  `%APPDATA%\razer-tray\probe-report.txt` and opened in Notepad. No console.
-- **Open config.toml** — edits the file in Notepad.
+- **Refresh device** — re-detects the mouse/keyboard after sleep/wake or an
+  unplug, so the app recovers without restarting.
 - **Start with Windows** — toggles the HKCU Run entry (no Task Scheduler).
+- **Keep speakers awake** — Razer speakers (Mako X included) drop into standby
+  after a few minutes of silence. This toggle plays a near-inaudible dither on
+  the default output so they never sleep (and Windows never idles the USB audio
+  device). On by default; off if you ever hear a faint hiss.
 - **Re-apply settings now** — reconnects after a replug and applies config.
 - **Exit** — removes the icon and releases the HID handle.
 
@@ -131,8 +134,9 @@ submenu (Flat / Bass Boost / Bright / V-Shape / Vocal / Deep Bass — applies
 live, no reboot), battery % (reconnects and self-heals after unplug/replug),
 a live **Status** line (every click reports
 success or the exact failure — nothing fails silently any more), "Re-apply
-settings now", "Device scan (report)", "Open config.toml", "Start with
-Windows", and "Exit" (releases the HID handle and removes the icon cleanly).
+settings now", "Refresh device", "Start with Windows", "Keep speakers awake"
+(holds the speakers out of standby with a near-inaudible dither), and "Exit"
+(releases the HID handle and removes the icon cleanly).
 
 ## Config reference (`%APPDATA%\razer-tray\config.toml`)
 
@@ -147,6 +151,8 @@ Windows", and "Exit" (releases the HID handle and removes the icon cleanly).
 | `rgb_color` | `"#00FF66"` | static colour, `#RRGGBB` |
 | `rgb_brightness` | `80` | 0..=100 |
 | `battery_poll_secs` | `60` | battery readout interval; `0` disables |
+| `keep_speakers_awake` | `true` | hold the default output (your speakers) out of standby with a near-inaudible dither stream; `false` disables it (also a tray toggle) |
+| `keepalive_dither` | `2` | dither level for that stream, in 16-bit units; `2` = ±1 LSB (~-96 dBFS, inaudible). Raise (e.g. `16`) only if the speakers still sleep at the silent floor |
 | `crc_from` | `2` | first byte of the XOR CRC range; set `1` only if `--probe` shows BAD_CRC everywhere |
 | `[device_overrides."<key>"]` | — | per-device `name`, `pid`, `transaction_id`, `hyper_polling`, `extended_fx`, `led_type`, `supports_*` |
 

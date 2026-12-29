@@ -18,7 +18,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::caps::DeviceCaps;
 use crate::config::{self, Config, RgbMode};
 use crate::equalizer;
-use crate::protocol::{apply_all, probe_report, DeviceBattery, RazerBus};
+use crate::protocol::{apply_all, DeviceBattery, RazerBus};
 use crate::uidlg;
 
 pub const DPI_PRESETS: [u32; 5] = [800, 1200, 1550, 1600, 3200];
@@ -61,9 +61,14 @@ const ID_SNAP: &str = "snap-tap";
 /// Equalizer preset menu items are ids "eq-<preset-id>" (see equalizer::PRESETS).
 const ID_EQ_PREFIX: &str = "eq-";
 const ID_REAPPLY: &str = "reapply";
-const ID_SCAN: &str = "scan";
-const ID_OPEN_CONFIG: &str = "open-config";
+/// "Refresh device": drop stale HID handles and re-enumerate — the fix for
+/// sleep/wake (or surprise removal) leaving the old handles dead, which used
+/// to require an app restart.
+const ID_REFRESH: &str = "refresh";
 const ID_STARTUP: &str = "startup";
+/// "Keep speakers awake": dither stream that holds the default output (and
+/// the speakers' standby detector) active — see src/keepalive.rs.
+const ID_KEEPALIVE: &str = "keepalive";
 const ID_EXIT: &str = "exit";
 
 pub struct AppState {
@@ -91,6 +96,10 @@ pub struct AppState {
     pub batteries: Vec<DeviceBattery>,
     /// "Start with Windows" registry state (shown as a check in the menu).
     pub startup: bool,
+    /// "Keep speakers awake" toggle state (persisted in config.toml).
+    pub keep_awake: bool,
+    /// Running keep-alive stream; `Some` while the toggle is on.
+    pub keepalive: Option<crate::keepalive::KeepAlive>,
     /// Active Equalizer APO preset id (mirrors `cfg.eq_preset`).
     pub active_eq: String,
     /// Whether the Equalizer APO base config is in place (engine installed and
@@ -224,6 +233,7 @@ struct MenuHandles {
     /// One check item per equalizer preset, in `equalizer::PRESETS` order.
     eq: Vec<CheckMenuItem>,
     startup: CheckMenuItem,
+    keepalive: CheckMenuItem,
 }
 
 fn build_menu(state: &AppState) -> (Menu, MenuHandles) {
@@ -360,12 +370,18 @@ fn build_menu(state: &AppState) -> (Menu, MenuHandles) {
 
     let reapply = MenuItem::with_id(ID_REAPPLY, "Re-apply settings now", true, None);
     menu.append(&reapply).ok();
-    let scan = MenuItem::with_id(ID_SCAN, "Device scan (report)", true, None);
-    menu.append(&scan).ok();
-    let open_cfg = MenuItem::with_id(ID_OPEN_CONFIG, "Open config.toml", true, None);
-    menu.append(&open_cfg).ok();
+    let refresh = MenuItem::with_id(ID_REFRESH, "Refresh device", true, None);
+    menu.append(&refresh).ok();
     let startup = CheckMenuItem::with_id(ID_STARTUP, "Start with Windows", true, state.startup, None);
     menu.append(&startup).ok();
+    let keepalive = CheckMenuItem::with_id(
+        ID_KEEPALIVE,
+        "Keep speakers awake",
+        true,
+        state.keep_awake,
+        None,
+    );
+    menu.append(&keepalive).ok();
 
     menu.append(&PredefinedMenuItem::separator()).ok();
     let exit = MenuItem::with_id(ID_EXIT, "Exit", true, None);
@@ -385,6 +401,7 @@ fn build_menu(state: &AppState) -> (Menu, MenuHandles) {
             eq_status,
             eq,
             startup,
+            keepalive,
         },
     )
 }
@@ -421,6 +438,7 @@ fn update_menu(h: &MenuHandles, state: &AppState) {
             item.set_checked(state.active_eq == p.id);
         }
     }
+    h.keepalive.set_checked(state.keep_awake);
 }
 
 /// Hover tooltip: the full readout (battery, DPI, polling) — the icon itself
@@ -451,36 +469,45 @@ fn refresh_caps(state: &mut AppState) {
     state.snap_caps = caps.snap;
 }
 
-fn battery_tick(state: &mut AppState) {
+/// Retry gap for the silent-link self-heal in [`battery_tick`]: long enough
+/// to never storm a sleeping device, short enough that a mouse which wakes a
+/// few seconds after the PC comes back is picked up without a manual action.
+const HEAL_RETRY: Duration = Duration::from_secs(10);
+
+fn battery_tick(state: &mut AppState, last_heal: &mut Instant) {
     if state.cfg.battery_poll_secs == 0 {
         return;
     }
-    if !state.bus.connected() {
-        return;
-    }
-    // One pass queries every connected device (RazerBus::batteries).
-    let had_readings = state.batteries.iter().any(|b| b.pct.is_some());
-    let list = state.bus.batteries();
-    if let Some(p) = list.iter().find_map(|b| b.pct) {
-        state.batteries = list;
-        state.battery = Some(p);
-        return;
-    }
-    // Nothing answered. Two ways the readout sticks at N/A: a handle that
-    // died with the device (surprise-removal via USB selective suspend /
-    // dongle re-pairing — every exchange then fails forever), or a device
-    // that was not connected when the app started. Both are cured by
-    // dropping the handles and re-enumerating; retry once on the fresh
-    // connections. A merely sleeping device answers nothing, and because
-    // this only fires on a readings→silence transition it never triggers a
-    // reconnect storm.
-    state.batteries = list;
-    state.battery = None;
-    if had_readings && state.bus.reconnect().is_ok() {
+    if state.bus.connected() {
+        // One pass queries every connected device (RazerBus::batteries).
         let list = state.bus.batteries();
         if let Some(p) = list.iter().find_map(|b| b.pct) {
             state.batteries = list;
             state.battery = Some(p);
+            return;
+        }
+        // Connected but silent (sleeping, or dead handles after sleep/wake):
+        // fall through to the n/a readout + heal pass.
+        state.batteries = list;
+    } else {
+        // Unplugged, or nothing was connected at startup: the readout must
+        // show n/a, never a stale percentage.
+        state.batteries = Vec::new();
+    }
+    state.battery = None;
+    // Sleep/wake, USB selective suspend or a dongle re-pair can leave handles
+    // that fail forever; drop them and re-enumerate on a throttle. The old
+    // one-shot attempt fired only on a readings→silence transition, so a
+    // device still asleep at that moment was never re-healed afterwards —
+    // which is exactly the "dead until restart" case after waking the PC.
+    if last_heal.elapsed() >= HEAL_RETRY {
+        *last_heal = Instant::now();
+        if state.bus.reconnect().is_ok() {
+            let list = state.bus.batteries();
+            if let Some(p) = list.iter().find_map(|b| b.pct) {
+                state.batteries = list;
+                state.battery = Some(p);
+            }
         }
     }
 }
@@ -495,6 +522,18 @@ pub fn run(mut state: AppState) -> Result<()> {
         state.supported_fx = state.bus.supported_fx();
     }
 
+    // Keep speakers awake: start the dither stream when the config has it on,
+    // so the menu checkmark is right from the first frame.
+    if state.cfg.keep_speakers_awake {
+        match crate::keepalive::KeepAlive::start(state.cfg.keepalive_dither as f32) {
+            Ok(k) => {
+                state.keepalive = Some(k);
+                state.keep_awake = true;
+            }
+            Err(e) => eprintln!("keep-alive not started: {e}"),
+        }
+    }
+
     let (menu, mut handles) = build_menu(&state);
     let tray = TrayIconBuilder::new()
         .with_icon(tray_icon())
@@ -505,7 +544,9 @@ pub fn run(mut state: AppState) -> Result<()> {
 
     let poll_interval = Duration::from_secs(state.cfg.battery_poll_secs.max(1) as u64);
     let mut last_battery = Instant::now() - poll_interval; // read once at start
-    battery_tick(&mut state);
+    // Start "due" so the very first silent tick may self-heal immediately.
+    let mut last_heal = Instant::now() - HEAL_RETRY;
+    battery_tick(&mut state, &mut last_heal);
     update_menu(&handles, &state);
     refresh_tooltip(&tray, &state);
 
@@ -517,12 +558,6 @@ pub fn run(mut state: AppState) -> Result<()> {
             let id: &str = ev.id().as_ref();
             if id == ID_EXIT {
                 break 'main;
-            } else if id == ID_OPEN_CONFIG {
-                // Never silent: a failed launch shows up in the Status line.
-                state.status = match Config::open_in_editor() {
-                    Ok(p) => format!("opened {}", p.display()),
-                    Err(e) => format!("open config failed: {e}"),
-                };
             } else if let Some(v) = id.strip_prefix(ID_DPI_PREFIX).and_then(|s| s.parse::<u32>().ok()) {
                 // Belt-and-braces: the menu already hides presets above the
                 // sensor ceiling; refuse anything outside it anyway.
@@ -698,28 +733,65 @@ pub fn run(mut state: AppState) -> Result<()> {
                     }
                     Err(e) => state.status = format!("reconnect failed: {e}"),
                 }
-            } else if id == ID_SCAN {
-                state.status = "scanning devices...".into();
-                let report = probe_report();
-                match Config::dir() {
-                    Ok(dir) => {
-                        let path = dir.join("probe-report.txt");
-                        match std::fs::write(&path, &report) {
-                            Ok(()) => {
-                                state.status = "scan saved to probe-report.txt".into();
-                                let root =
-                                    std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
-                                let _ = std::process::Command::new(format!(
-                                    "{root}\\System32\\notepad.exe"
-                                ))
-                                .arg(&path)
-                                .spawn();
-                            }
-                            Err(e) => state.status = format!("scan save failed: {e}"),
-                        }
+            } else if id == ID_REFRESH {
+                // Sleep/wake (or a surprise unplug) can leave the handles this
+                // app opened at startup dead: the HID node survives, but every
+                // exchange on the old handle fails forever. Drop them and
+                // re-enumerate — no app restart needed. Then re-query the
+                // battery so the readout shows fresh numbers (or n/a).
+                match state.bus.reconnect() {
+                    Ok(name) => {
+                        state.device_name = name;
+                        state.supported_fx = state.bus.supported_fx();
+                        refresh_caps(&mut state);
+                        state.batteries.clear();
+                        state.battery = None;
+                        battery_tick(&mut state, &mut last_heal);
+                        state.status = format!("device refreshed: {}", state.device_name);
+                        // The connected set may have changed (hotplug): menu
+                        // sections must match what is connected NOW.
+                        let (new_menu, new_handles) = build_menu(&state);
+                        tray.set_menu(Some(Box::new(new_menu)));
+                        handles = new_handles;
                     }
-                    Err(e) => state.status = format!("scan failed: {e}"),
+                    Err(e) => {
+                        state.batteries.clear();
+                        state.battery = None;
+                        state.status = format!("no device found: {e}");
+                    }
                 }
+            } else if id == ID_KEEPALIVE {
+                // Toggle the dither stream that holds the speakers awake.
+                let want = !state.keep_awake;
+                let mut err = None;
+                if want {
+                    match crate::keepalive::KeepAlive::start(state.cfg.keepalive_dither as f32) {
+                        Ok(k) => {
+                            state.keepalive = Some(k);
+                            state.keep_awake = true;
+                        }
+                        Err(e) => err = Some(e),
+                    }
+                } else {
+                    state.keepalive = None; // Drop stops the thread + closes the device
+                    state.keep_awake = false;
+                }
+                match err {
+                    Some(e) => state.status = format!("keep speakers awake failed: {e}"),
+                    None => {
+                        let saved = state.cfg.save_keep_speakers_awake(state.keep_awake);
+                        let saved = match saved {
+                            Ok(()) => String::new(),
+                            Err(e) => format!(" (config not saved: {e})"),
+                        };
+                        state.status = if state.keep_awake {
+                            format!("Keep speakers awake: ON{saved}")
+                        } else {
+                            format!("Keep speakers awake: OFF{saved}")
+                        };
+                    }
+                }
+                handles.keepalive.set_checked(state.keep_awake);
             } else if id == ID_STARTUP {
                 let want = !state.startup;
                 match config::set_startup_enabled(want) {
@@ -756,7 +828,7 @@ pub fn run(mut state: AppState) -> Result<()> {
 
         // 3) Battery polling + a short nap (50 ms wake cost is negligible).
         if last_battery.elapsed() >= poll_interval {
-            battery_tick(&mut state);
+            battery_tick(&mut state, &mut last_heal);
             update_menu(&handles, &state);
             refresh_tooltip(&tray, &state);
             last_battery = Instant::now();
