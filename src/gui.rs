@@ -19,20 +19,25 @@ use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows_sys::Win32::Graphics::Gdi::{CreateFontW, GetStockObject, WHITE_BRUSH};
+use windows_sys::Win32::Graphics::Gdi::{
+    CreateFontW, CreateSolidBrush, FillRect, GetStockObject, SetBkColor, SetTextColor,
+    WHITE_BRUSH,
+};
+use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
 use windows_sys::Win32::UI::Controls::{
-    InitCommonControlsEx, INITCOMMONCONTROLSEX, ICC_BAR_CLASSES, ICC_STANDARD_CLASSES,
-    ICC_USEREX_CLASSES, TBM_SETRANGE, TBM_SETPOS,
+    InitCommonControlsEx, SetWindowTheme, INITCOMMONCONTROLSEX, ICC_BAR_CLASSES,
+    ICC_STANDARD_CLASSES, ICC_USEREX_CLASSES, TBM_SETRANGE, TBM_SETPOS,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRectEx, BM_SETCHECK, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT,
-    CB_SETCURSEL, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetSystemMetrics,
-    IDC_ARROW, LoadCursorW, PeekMessageW, PostMessageW, RegisterClassExW, SendMessageW,
-    SetForegroundWindow, SetTimer, SetWindowTextW, ShowWindow, SW_HIDE, SW_SHOW,
-    TranslateMessage, WNDCLASSEXW, WS_CAPTION, WS_CHILD, WS_EX_WINDOWEDGE, WS_OVERLAPPED,
-    WS_SYSMENU, WS_VISIBLE, WM_CLOSE, WM_COMMAND, WM_HSCROLL, WM_QUIT, WM_TIMER,
+    AdjustWindowRectEx, BM_GETCHECK, BM_SETCHECK, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT,
+    CB_SETCURSEL, CreateWindowExW, DefWindowProcW, DispatchMessageW, EnumChildWindows,
+    GetClientRect, GetSystemMetrics, IDC_ARROW, IMAGE_ICON, LR_SHARED, LoadCursorW, LoadImageW,
+    PeekMessageW, PostMessageW, RegisterClassExW, SendMessageW, SetForegroundWindow, SetTimer,
+    SetWindowTextW, ShowWindow, SW_HIDE, SW_SHOW, TranslateMessage, WNDCLASSEXW, WS_CAPTION,
+    WS_CHILD, WS_EX_WINDOWEDGE, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE, WM_CLOSE, WM_COMMAND,
+    WM_CTLCOLORSTATIC, WM_ERASEBKGND, WM_HSCROLL, WM_QUIT, WM_TIMER,
 };
 
 use crate::equalizer;
@@ -60,7 +65,12 @@ const ID_STARTUP_CK: i32 = 1017;
 const ID_REFRESH_BTN: i32 = 1018;
 const ID_REAPPLY_BTN: i32 = 1019;
 const ID_EXIT_BTN: i32 = 1020;
+const ID_DARK_CK: i32 = 1021;
 const ID_TIMER: usize = 7;
+
+/// Windows-dark-grey background for the theme (32,32,32).
+const DARK_BG: u32 = 32 | (32 << 8) | (32 << 16);
+const LIGHT_TEXT: u32 = 230 | (230 << 8) | (230 << 16);
 
 const CLIENT_W: i32 = 660;
 const CLIENT_H: i32 = 380;
@@ -90,6 +100,7 @@ pub struct Snapshot {
     pub eq_ready: bool,
     pub back: String,
     pub forward: String,
+    pub dark: bool,
 }
 
 impl Default for Snapshot {
@@ -113,12 +124,17 @@ impl Default for Snapshot {
             eq_ready: false,
             back: "none".into(),
             forward: "none".into(),
+            dark: false,
         }
     }
 }
 
 static SNAP: Mutex<Option<Snapshot>> = Mutex::new(None);
 static LAST_VER: AtomicU64 = AtomicU64::new(0);
+/// Last theme the window was painted with (-1 = not applied yet).
+static LAST_DARK: AtomicIsize = AtomicIsize::new(-1);
+/// Lazily created solid brush for the dark background.
+static DARK_BRUSH: AtomicIsize = AtomicIsize::new(0);
 static LAST_POLL: Mutex<String> = Mutex::new(String::new());
 static GUI_HWND: AtomicIsize = AtomicIsize::new(0);
 
@@ -142,6 +158,7 @@ struct Ctl {
     keep_ck: HWND,
     eq_cb: HWND,
     startup_ck: HWND,
+    dark_ck: HWND,
 }
 static GUI_CTL: AtomicIsize = AtomicIsize::new(0);
 
@@ -208,6 +225,7 @@ pub fn publish(state: &AppState) {
     s.eq_ready = state.eq_ready;
     s.back = state.cfg.mouse_back_action.clone();
     s.forward = state.cfg.mouse_forward_action.clone();
+    s.dark = state.cfg.dark_mode;
 
     // Hidden dev aid: RT_GUI_LOG=1 appends every published status to a temp
     // file so command paths can be verified headlessly.
@@ -265,10 +283,13 @@ unsafe fn mk(
     font: isize,
     id: i32,
 ) -> HWND {
+    // Keep the owned UTF-16 buffer alive for the whole call (a bare
+    // `wtext(text).as_ptr()` would dangle the moment the temporary drops).
+    let owned = wtext(text);
     let tw = if text.is_empty() {
         std::ptr::null()
     } else {
-        wtext(text).as_ptr()
+        owned.as_ptr()
     };
     let h = CreateWindowExW(
         0,
@@ -368,6 +389,16 @@ unsafe fn refresh() {
     check(c.snap_ck, snap.snap);
     check(c.keep_ck, snap.keep);
     check(c.startup_ck, snap.startup);
+    check(c.dark_ck, snap.dark);
+
+    // Apply the theme only when it actually changed (first refresh paints
+    // whatever the config says).
+    if LAST_DARK.load(Ordering::Relaxed) != snap.dark as isize {
+        let h = GUI_HWND.load(Ordering::Relaxed) as HWND;
+        if !h.is_null() {
+            apply_theme(h, snap.dark);
+        }
+    }
 
     SendMessageW(c.bright_tb, TBM_SETPOS, 1, snap.brightness as isize);
     c.bright_pos.set(snap.brightness as u32);
@@ -446,6 +477,7 @@ unsafe fn init_controls(hwnd: HWND, font: isize) -> Box<Ctl> {
         font,
         ID_STARTUP_CK,
     );
+    let dark_ck = mk(hwnd, &cls_button, "Dark mode", checkbox, 552, 268, 96, 20, font, ID_DARK_CK);
     let refresh_btn = mk(hwnd, &cls_button, "Refresh device", 0, 348, 298, 140, 26, font, ID_REFRESH_BTN);
     let reapply_btn = mk(hwnd, &cls_button, "Re-apply settings", 0, 496, 298, 140, 26, font, ID_REAPPLY_BTN);
     let _exit_btn = mk(hwnd, &cls_button, "Close", 0, 560, 330, 88, 26, font, ID_EXIT_BTN);
@@ -484,6 +516,7 @@ unsafe fn init_controls(hwnd: HWND, font: isize) -> Box<Ctl> {
         keep_ck,
         eq_cb,
         startup_ck,
+        dark_ck,
     })
 }
 
@@ -547,6 +580,12 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                     ID_SNAP_CK => send_cmd("snap-tap".into()),
                     ID_KEEP_CK => send_cmd("keepalive".into()),
                     ID_STARTUP_CK => send_cmd("startup".into()),
+                    ID_DARK_CK => {
+                        // Apply immediately for snappiness; the tray persists.
+                        let on = SendMessageW(lparam as HWND, BM_GETCHECK, 0, 0) != 0;
+                        apply_theme(hwnd, on);
+                        send_cmd(if on { "dark-on".into() } else { "dark-off".into() });
+                    }
                     ID_REFRESH_BTN => send_cmd("refresh".into()),
                     ID_REAPPLY_BTN => send_cmd("reapply".into()),
                     ID_EXIT_BTN => {
@@ -584,6 +623,36 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             }
             return 0;
         }
+        WM_CTLCOLORSTATIC => {
+            // Light text on the dark background for labels/status lines.
+            if LAST_DARK.load(Ordering::Relaxed) == 1 {
+                let hdc = lparam as _;
+                unsafe {
+                    SetTextColor(hdc, LIGHT_TEXT);
+                    SetBkColor(hdc, DARK_BG);
+                    return dark_brush() as LRESULT;
+                }
+            }
+        }
+        WM_ERASEBKGND => {
+            // Paint the whole client area with the theme colour.
+            let hdc = wparam as _;
+            let mut r = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            unsafe {
+                GetClientRect(hwnd, &mut r);
+                if LAST_DARK.load(Ordering::Relaxed) == 1 {
+                    FillRect(hdc, &r, dark_brush());
+                } else {
+                    FillRect(hdc, &r, GetStockObject(WHITE_BRUSH) as _);
+                }
+            }
+            return 1;
+        }
         WM_HSCROLL => {
             // SB_* notify codes live in the LOWORD of wParam; lParam is the
             // trackbar window. Update the live label, act on release.
@@ -619,6 +688,55 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         _ => {}
     }
     DefWindowProcW(hwnd, msg, wparam, lparam)
+}
+
+// windows-sys 0.59 doesn't re-export InvalidateRect; link it directly.
+unsafe extern "system" {
+    fn InvalidateRect(hwnd: HWND, rect: *const RECT, erase: i32);
+}
+
+unsafe fn dark_brush() -> *mut std::ffi::c_void {
+    let v = DARK_BRUSH.load(Ordering::Relaxed);
+    if v != 0 {
+        return v as *mut std::ffi::c_void;
+    }
+    let b = CreateSolidBrush(DARK_BG);
+    DARK_BRUSH.store(b as isize, Ordering::Relaxed);
+    b
+}
+
+/// Switch the window between light and the Windows-dark-grey theme: dark
+/// title bar, `DarkMode_Explorer` theming on the window and every child
+/// control, and a repaint. Called on config change and from the first refresh.
+unsafe fn apply_theme(hwnd: HWND, dark: bool) {
+    LAST_DARK.store(if dark { 1 } else { 0 }, Ordering::Relaxed);
+    let v: i32 = if dark { 1 } else { 0 };
+    DwmSetWindowAttribute(
+        hwnd,
+        DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+        &v as *const i32 as *const std::ffi::c_void,
+        4,
+    );
+    let name = if dark {
+        wtext("DarkMode_Explorer")
+    } else {
+        wtext("")
+    };
+    SetWindowTheme(hwnd, name.as_ptr(), std::ptr::null());
+
+    extern "system" fn child_theme(h: HWND, _l: LPARAM) -> i32 {
+        unsafe {
+            let name = if LAST_DARK.load(Ordering::Relaxed) != 0 {
+                wtext("DarkMode_Explorer")
+            } else {
+                wtext("")
+            };
+            SetWindowTheme(h, name.as_ptr(), std::ptr::null());
+        }
+        1
+    }
+    EnumChildWindows(hwnd, Some(child_theme), 0);
+    InvalidateRect(hwnd, std::ptr::null(), 1);
 }
 
 fn hex_rgb(hex: &str) -> (u32, u32, u32) {
@@ -663,6 +781,16 @@ pub fn spawn() {
                 face.as_ptr(),
             );
 
+            // Title-bar + taskbar icon: the exe's embedded snake icon.
+            let icon = LoadImageW(
+                GetModuleHandleW(std::ptr::null()),
+                1 as *const u16,
+                IMAGE_ICON,
+                0,
+                0,
+                LR_SHARED,
+            );
+
             let class_name: Vec<u16> =
                 "razer-tray-gui\0".encode_utf16().collect();
             let wc = WNDCLASSEXW {
@@ -672,12 +800,12 @@ pub fn spawn() {
                 cbClsExtra: 0,
                 cbWndExtra: 0,
                 hInstance: GetModuleHandleW(std::ptr::null()),
-                hIcon: std::ptr::null_mut(),
+                hIcon: icon,
                 hCursor: LoadCursorW(std::ptr::null_mut(), IDC_ARROW),
                 hbrBackground: GetStockObject(WHITE_BRUSH),
                 lpszMenuName: std::ptr::null(),
                 lpszClassName: class_name.as_ptr(),
-                hIconSm: std::ptr::null_mut(),
+                hIconSm: icon,
             };
             if RegisterClassExW(&wc) == 0 {
                 return;

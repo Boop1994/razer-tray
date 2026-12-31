@@ -807,6 +807,17 @@ fn handle_action(
                 } else {
                     format!("static colour {hex}{saved} — applies when Static is selected")
                 };
+            } else if let Some(on) = id.strip_prefix("dark-").map(|s| s == "on") {
+                // GUI dark-mode checkbox: the GUI already repainted itself;
+                // persist the choice so the next launch matches.
+                let saved = match state.cfg.save_dark(on) {
+                    Ok(()) => String::new(),
+                    Err(e) => format!(" (config not saved: {e})"),
+                };
+                state.status = format!("dark mode {}", if on { "on" } else { "off" });
+                if !saved.is_empty() {
+                    state.status.push_str(&saved);
+                }
             } else if let Some(a) = id.strip_prefix("remap-back-") {
                 if remap::valid(a) {
                     remap::set_settings(a, &state.cfg.mouse_forward_action);

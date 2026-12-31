@@ -128,6 +128,9 @@ pub struct Config {
     /// window (right-click still shows the quick menu); `false` = tray-only,
     /// left-click shows the menu like before. Set by the installer's choice.
     pub gui: bool,
+    /// GUI dark mode: Windows-dark-grey theme for the control window
+    /// (dark title bar + dark controls + light text). Toggled from the GUI.
+    pub dark_mode: bool,
     /// Mouse side-button remap targets; ids from src/remap.rs `ACTIONS`
     /// ("none" = leave the button's Windows default alone).
     pub mouse_back_action: String,
@@ -156,6 +159,7 @@ impl Default for Config {
             keep_speakers_awake: true,
             keepalive_dither: 2,
             gui: true,
+            dark_mode: true,
             mouse_back_action: "none".to_string(),
             mouse_forward_action: "none".to_string(),
             crc_from: 2,
@@ -218,6 +222,9 @@ keepalive_dither = 2
 # GUI window: left-click on the tray icon opens the settings window
 # (right-click always shows the quick menu). false = tray-only mode.
 gui = true
+
+# Dark grey theme for the GUI window (Windows-dark style). true = dark.
+dark_mode = true
 
 # Mouse side-button remap — what Back / Forward do instead of the default
 # "back" / "forward" navigation. Values: none | left | right | middle |
@@ -360,6 +367,12 @@ impl Config {
     pub fn save_gui(&mut self, on: bool) -> Result<()> {
         self.gui = on;
         self.write_lines(&[("gui", format!("gui = {on}"))])
+    }
+
+    /// Persist the GUI dark-mode choice the same in-place way.
+    pub fn save_dark(&mut self, on: bool) -> Result<()> {
+        self.dark_mode = on;
+        self.write_lines(&[("dark_mode", format!("dark_mode = {on}"))])
     }
 
     /// Persist the mouse side-button remap choices in place.
