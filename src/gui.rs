@@ -97,7 +97,7 @@ impl Default for Snapshot {
             snap: false,
             keep: false,
             startup: false,
-            rgb_mode: "rgb-static".into(),
+            rgb_mode: "rgb-wave".into(),
             rgb_color: "#00FF66".into(),
             brightness: 80,
             eq: "flat".into(),

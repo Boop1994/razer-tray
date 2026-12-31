@@ -149,7 +149,7 @@ impl Default for Config {
             apply_on_startup: true,
             dpi_preset_default: 1550,
             polling_rate_hz: 1000,
-            rgb_mode: RgbMode::Static,
+            rgb_mode: RgbMode::Wave,
             snap_tap: false,
             rgb_color: "#00FF66".to_string(),
             rgb_brightness: 80,
@@ -184,7 +184,7 @@ polling_rate_hz = 1000
 # | "ripple" | "starlight" | "fire" | "off"
 # (effects the keyboard firmware doesn't implement are refused — the tray
 #  menu greys them out automatically)
-rgb_mode = "static"
+rgb_mode = "wave"
 
 # Re-apply Snap Tap (A/D last-input-wins) on Huntsman V3 Pro keyboards at
 # startup. Community-reverse-engineered; RAM-only (reverts on power loss).
