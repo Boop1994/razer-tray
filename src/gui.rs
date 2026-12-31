@@ -17,10 +17,11 @@ use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::Duration;
 
-use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GetSystemMetrics, IsWindow, MSG, PeekMessageW, SetForegroundWindow,
-    ShowWindow, TranslateMessage, SW_HIDE, SW_SHOW, WM_QUIT,
+    CallWindowProcW, DefWindowProcW, DispatchMessageW, GetSystemMetrics, GWLP_WNDPROC, IsWindow,
+    MSG, PeekMessageW, SetForegroundWindow, SetWindowLongPtrW, ShowWindow, TranslateMessage,
+    WNDPROC, SW_HIDE, SW_RESTORE, SW_SHOW, WM_CLOSE, WM_QUIT,
 };
 
 use crate::equalizer;
@@ -29,6 +30,31 @@ use crate::tray::{self, AppState, ID_RGB, RGB_MODES};
 
 /// The whole UI: one embedded HTML page (styles + script included).
 const HTML: &str = include_str!("gui.html");
+
+/// (hwnd, original wndproc) pairs for the subclassed GUI windows.
+static WIN_SUBS: Mutex<Vec<(isize, isize)>> = Mutex::new(Vec::new());
+
+/// X button: tao's window proc ignores WM_CLOSE when no event loop is
+/// running, so intercept it here and hide the window instead — the tray
+/// keeps running and the next tray left-click shows it again.
+unsafe extern "system" fn win_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if msg == WM_CLOSE {
+        ShowWindow(hwnd, SW_HIDE);
+        return 0;
+    }
+    let orig = WIN_SUBS
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(h, _)| *h == hwnd as isize)
+        .map(|(_, o)| *o)
+        .unwrap_or(0);
+    if orig == 0 {
+        return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+    let proc: WNDPROC = std::mem::transmute(orig);
+    CallWindowProcW(proc, hwnd, msg, wp, lp)
+}
 
 /// What the GUI shows; the tray thread publishes a fresh copy (version++)
 /// after every action and battery tick.
@@ -181,7 +207,9 @@ pub fn request_show() {
     let hwnd = GUI_HWND.load(Ordering::Relaxed) as HWND;
     if !hwnd.is_null() {
         unsafe {
-            ShowWindow(hwnd, SW_SHOW);
+            // SW_RESTORE, not SW_SHOW: tao's window rejects SW_SHOW after it
+            // was hidden cross-thread, but SW_RESTORE always re-displays it.
+            ShowWindow(hwnd, SW_RESTORE);
             SetForegroundWindow(hwnd);
         }
     }
@@ -238,6 +266,15 @@ fn build_window(event_loop: &tao::event_loop::EventLoop<()>) -> Option<tao::wind
             let hwnd = window.hwnd() as HWND;
             SendMessageW(hwnd, WM_SETICON, ICON_SMALL, icon as isize);
             SendMessageW(hwnd, WM_SETICON, ICON_BIG, icon as isize);
+        }
+    }
+
+    // Make the X button hide the window (see win_proc).
+    unsafe {
+        let hwnd = window.hwnd() as HWND;
+        let orig = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, win_proc as isize);
+        if orig != 0 {
+            WIN_SUBS.lock().unwrap().push((hwnd as isize, orig));
         }
     }
     Some(window)
