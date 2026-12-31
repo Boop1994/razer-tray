@@ -1,5 +1,7 @@
 # razer-tray
 
+** Download the installer: [`razer-tray-setup.exe`](https://github.com/Boop1994/razer-tray/releases/latest/download/razer-tray-setup.exe)** — this link always fetches the newest build, no clicking through the repo.
+
 A single-binary Windows 11 system-tray utility that controls Razer peripherals
 **directly over USB HID** — no Synapse, no Razer services, no drivers. The
 tray itself is plain native Win32; the optional settings window is an embedded
@@ -19,8 +21,9 @@ device and pin it via `[device_overrides]`):
 
 ## Install (normal Windows setup wizard)
 
-Download **`razer-tray-setup.exe`** from this repo's Releases page (or build it
-yourself, below). It's a standard Windows installer wizard — one file that
+Download **[`razer-tray-setup.exe`](https://github.com/Boop1994/razer-tray/releases/latest/download/razer-tray-setup.exe)**
+(direct link — always the latest; or browse this repo's Releases page) or build
+it yourself, below. It's a standard Windows installer wizard — one file that
 contains everything (the tray app *and* the Equalizer APO audio engine), so
 there's nothing else to download. It asks for administrator permission once
 (UAC), then you click through:
