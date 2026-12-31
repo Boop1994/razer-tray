@@ -729,6 +729,15 @@ fn handle_action(
                     }
                     _ => state.status = format!("{hz} Hz not supported by this device"),
                 }
+                // Hyper-polling can feel laggy/drift-y in some games and
+                // desktop apps; say the safe rate is one click away.
+                if hz > 1000
+                    && !state.status.contains("failed")
+                    && !state.status.contains("not supported")
+                {
+                    state.status
+                        .push_str(" — if the pointer ever feels laggy or drifts, 1000 Hz is the safe choice");
+                }
             } else if id == ID_RGB_COLOR {
                 // Static colour: native Win32 picker, remembered in the config,
                 // and re-lit immediately when Static is the live effect.

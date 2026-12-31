@@ -65,7 +65,8 @@ const ID_TIMER: usize = 7;
 const CLIENT_W: i32 = 660;
 const CLIENT_H: i32 = 380;
 const WM_SETFONT: u32 = 0x30;
-const SB_ENDSCROLL: u32 = 6;
+/// WM_HSCROLL notify code for "user released the thumb" (winuser.h: 8).
+const SB_ENDSCROLL: u32 = 8;
 
 /// What the GUI shows; the tray thread publishes a fresh copy (version++)
 /// after every action and battery tick.
@@ -207,6 +208,19 @@ pub fn publish(state: &AppState) {
     s.eq_ready = state.eq_ready;
     s.back = state.cfg.mouse_back_action.clone();
     s.forward = state.cfg.mouse_forward_action.clone();
+
+    // Hidden dev aid: RT_GUI_LOG=1 appends every published status to a temp
+    // file so command paths can be verified headlessly.
+    if std::env::var_os("RT_GUI_LOG").is_some() {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(std::env::temp_dir().join("rt-gui-status.log"))
+        {
+            let _ = writeln!(f, "{}", s.status);
+        }
+    }
 }
 
 /// Whether the GUI thread has created its window yet.
@@ -434,7 +448,7 @@ unsafe fn init_controls(hwnd: HWND, font: isize) -> Box<Ctl> {
     );
     let refresh_btn = mk(hwnd, &cls_button, "Refresh device", 0, 348, 298, 140, 26, font, ID_REFRESH_BTN);
     let reapply_btn = mk(hwnd, &cls_button, "Re-apply settings", 0, 496, 298, 140, 26, font, ID_REAPPLY_BTN);
-    let _exit_btn = mk(hwnd, &cls_button, "Exit", 0, 560, 330, 88, 26, font, ID_EXIT_BTN);
+    let _exit_btn = mk(hwnd, &cls_button, "Close", 0, 560, 330, 88, 26, font, ID_EXIT_BTN);
 
     // Dropdowns whose content never changes.
     for l in RGB_LABELS {
@@ -535,7 +549,12 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                     ID_STARTUP_CK => send_cmd("startup".into()),
                     ID_REFRESH_BTN => send_cmd("refresh".into()),
                     ID_REAPPLY_BTN => send_cmd("reapply".into()),
-                    ID_EXIT_BTN => send_cmd("exit".into()),
+                    ID_EXIT_BTN => {
+                        // "Close" only hides the window — the tray (and the
+                        // mouse remap) keep running. Quitting lives in the
+                        // tray menu.
+                        ShowWindow(hwnd, SW_HIDE);
+                    }
                     ID_COLOR_BTN => {
                         let hex = SNAP
                             .lock()
