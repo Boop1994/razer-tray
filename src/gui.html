@@ -1,0 +1,235 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>razer-tray</title>
+<style>
+  :root {
+    --bg: #f3f3f3; --card: #ffffff; --text: #1b1b1b; --sub: #666666;
+    --border: #d0d0d0; --accent: #0078d7; --ctl: #ffffff;
+  }
+  body[data-theme="dark"] {
+    --bg: #202020; --card: #2b2b2b; --text: #e8e8e8; --sub: #9c9c9c;
+    --border: #454545; --accent: #0078d7; --ctl: #333333;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 10px 12px; background: var(--bg); color: var(--text);
+    font: 13px/1.45 "Segoe UI", system-ui, sans-serif;
+    user-select: none;
+  }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  #dev { font-weight: 600; }
+  #batt { color: var(--sub); }
+  #status { color: var(--sub); margin: 3px 0 10px; min-height: 18px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px;
+  }
+  .card h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--sub);
+    text-transform: uppercase; letter-spacing: .4px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+  .row label { width: 74px; flex: none; color: var(--sub); }
+  .row label.inline { width: auto; color: var(--text); cursor: pointer; }
+  select {
+    flex: 1; min-width: 0; background: var(--ctl); color: var(--text);
+    border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px;
+    font: inherit;
+  }
+  select:disabled { color: var(--sub); }
+  input[type="range"] {
+    flex: 1; -webkit-appearance: none; appearance: none;
+    background: transparent; height: 20px;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px; border-radius: 2px; background: var(--border);
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--accent); margin-top: -5px;
+  }
+  input[type="checkbox"] {
+    -webkit-appearance: none; appearance: none;
+    width: 16px; height: 16px; flex: none; cursor: pointer; position: relative;
+    border: 1px solid var(--border); border-radius: 3px; background: var(--ctl);
+  }
+  input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+  input[type="checkbox"]:checked::after {
+    content: ""; position: absolute; left: 4px; top: 1px; width: 5px; height: 9px;
+    border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+  }
+  input[type="color"] {
+    width: 34px; height: 26px; padding: 1px 2px; border: 1px solid var(--border);
+    border-radius: 4px; background: var(--ctl); cursor: pointer;
+  }
+  button {
+    background: var(--ctl); color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 5px 12px; font: inherit; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  .val { width: 56px; flex: none; text-align: right; color: var(--sub); }
+  .btnrow { display: flex; gap: 8px; margin-top: 10px; }
+  .btnrow button { flex: 1; }
+</style>
+</head>
+<body data-theme="dark">
+  <div class="top"><span id="dev">Device: &hellip;</span><span id="batt"></span></div>
+  <div id="status">&nbsp;</div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Mouse</h2>
+      <div class="row">
+        <label for="dpi">DPI</label>
+        <input type="range" id="dpi" min="50" max="30000" value="1550">
+        <span class="val" id="dpiv">1550</span>
+      </div>
+      <div class="row"><label for="poll">Polling</label><select id="poll"></select></div>
+      <div class="row"><label for="back">Back</label><select id="back"></select></div>
+      <div class="row"><label for="fwd">Forward</label><select id="fwd"></select></div>
+    </div>
+
+    <div class="card">
+      <h2>Keyboard</h2>
+      <div class="row">
+        <input type="checkbox" id="snap">
+        <label class="inline" for="snap">Snap Tap &mdash; last-input-wins on A/D</label>
+      </div>
+      <div class="row">
+        <label for="rgb">Lighting</label>
+        <select id="rgb"></select>
+        <input type="color" id="colourpick" value="#00ff66" title="Static colour">
+      </div>
+      <div class="row">
+        <label for="bright">Brightness</label>
+        <input type="range" id="bright" min="0" max="100" value="80">
+        <span class="val" id="brightv">80%</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Speakers</h2>
+      <div class="row">
+        <input type="checkbox" id="keep">
+        <label class="inline" for="keep">Keep speakers awake</label>
+      </div>
+      <div class="row"><label for="eq">Equalizer</label><select id="eq"></select></div>
+    </div>
+
+    <div class="card">
+      <h2>General</h2>
+      <div class="row">
+        <input type="checkbox" id="startup">
+        <label class="inline" for="startup">Start with Windows</label>
+      </div>
+      <div class="row">
+        <input type="checkbox" id="dark" checked>
+        <label class="inline" for="dark">Dark mode</label>
+      </div>
+      <div class="btnrow">
+        <button id="refresh">Refresh device</button>
+        <button id="reapply">Re-apply</button>
+        <button id="close">Close</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const send = c => window.ipc.postMessage(c);
+  let applying = false;
+
+  const RGB_LABELS = {
+    "rgb-static": "Static", "rgb-breathing": "Breathing", "rgb-spectrum": "Spectrum Cycle",
+    "rgb-wave": "Wave", "rgb-reactive": "Reactive", "rgb-ripple": "Ripple",
+    "rgb-starlight": "Starlight", "rgb-fire": "Fire", "rgb-off": "Off",
+  };
+  const ACTIONS = [
+    ["none", "Do nothing (default)"], ["left", "Left click"], ["right", "Right click"],
+    ["middle", "Middle click"], ["double-left", "Double left click"],
+    ["copy", "Copy (Ctrl+C)"], ["paste", "Paste (Ctrl+V)"], ["cut", "Cut (Ctrl+X)"],
+    ["undo", "Undo (Ctrl+Z)"], ["select-all", "Select all (Ctrl+A)"],
+    ["play", "Play / pause"], ["next", "Next track"], ["prev", "Previous track"],
+    ["vol-up", "Volume up"], ["vol-down", "Volume down"], ["mute", "Mute"],
+  ];
+
+  function fillSelect(sel, pairs) {
+    sel.innerHTML = "";
+    for (const [v, t] of pairs) {
+      const o = document.createElement("option");
+      o.value = v; o.textContent = t;
+      sel.appendChild(o);
+    }
+  }
+  fillSelect($("rgb"), Object.entries(RGB_LABELS));
+  fillSelect($("back"), ACTIONS);
+  fillSelect($("fwd"), ACTIONS);
+
+  // Called from Rust on every tray state change.
+  window.applySnapshot = s => {
+    applying = true;
+    $("dev").textContent = s.device;
+    $("batt").textContent = s.battery;
+    $("status").textContent = s.status || "\u00a0";
+    document.body.dataset.theme = s.dark ? "dark" : "light";
+    $("dark").checked = s.dark;
+    if (s.dpi != null) {
+      $("dpi").max = s.dpi_max;
+      $("dpi").value = s.dpi;
+      $("dpiv").textContent = s.dpi;
+    }
+    const pol = $("poll");
+    const keepPoll = pol.value;
+    pol.innerHTML = "";
+    (s.poll_rates || []).forEach(r => {
+      const o = document.createElement("option");
+      o.value = r; o.textContent = r + " Hz";
+      pol.appendChild(o);
+    });
+    pol.value = s.poll != null ? String(s.poll) : keepPoll;
+    $("back").value = s.back;
+    $("fwd").value = s.forward;
+    $("snap").checked = s.snap;
+    $("keep").checked = s.keep;
+    $("startup").checked = s.startup;
+    $("rgb").value = s.rgb_mode;
+    $("colourpick").value = (s.rgb_color || "#00ff66").toLowerCase();
+    $("bright").value = s.brightness;
+    $("brightv").textContent = s.brightness + "%";
+    const eq = $("eq");
+    eq.innerHTML = "";
+    (s.eq_presets || []).forEach(p => {
+      const o = document.createElement("option");
+      o.value = p[0]; o.textContent = p[1];
+      eq.appendChild(o);
+    });
+    if (s.eq) eq.value = s.eq;
+    eq.disabled = !s.eq_ready;
+    applying = false;
+  };
+
+  $("dpi").oninput = e => { $("dpiv").textContent = e.target.value; };
+  $("dpi").onchange = e => { if (!applying) send("dpi-" + e.target.value); };
+  $("poll").onchange = e => { if (!applying) send("poll-" + e.target.value); };
+  $("back").onchange = e => { if (!applying) send("remap-back-" + e.target.value); };
+  $("fwd").onchange = e => { if (!applying) send("remap-fwd-" + e.target.value); };
+  $("snap").onchange = () => { if (!applying) send("snap-tap"); };
+  $("keep").onchange = () => { if (!applying) send("keepalive"); };
+  $("startup").onchange = () => { if (!applying) send("startup"); };
+  $("rgb").onchange = e => { if (!applying) send(e.target.value); };
+  $("colourpick").onchange = e => { if (!applying) send("color-" + e.target.value); };
+  $("bright").oninput = e => { $("brightv").textContent = e.target.value + "%"; };
+  $("bright").onchange = e => { if (!applying) send("bright-" + e.target.value); };
+  $("eq").onchange = e => { if (!applying) send("eq-" + e.target.value); };
+  $("dark").onchange = e => {
+    document.body.dataset.theme = e.target.checked ? "dark" : "light";
+    if (!applying) send(e.target.checked ? "dark-on" : "dark-off");
+  };
+  $("refresh").onclick = () => send("refresh");
+  $("reapply").onclick = () => send("reapply");
+  $("close").onclick = () => send("close");
+</script>
+</body>
+</html>

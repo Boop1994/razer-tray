@@ -1,9 +1,11 @@
 # razer-tray
 
 A single-binary Windows 11 system-tray utility that controls Razer peripherals
-**directly over USB HID** — no Synapse, no Razer services, no drivers, no
-WebView/Electron. Talks the same 90-byte feature-report protocol OpenRazer /
-razercfg reverse-engineered, over plain `HidD_SetFeature`/`HidD_GetFeature`.
+**directly over USB HID** — no Synapse, no Razer services, no drivers. The
+tray itself is plain native Win32; the optional settings window is an embedded
+Edge WebView2 page (proper dark theme, ~1.5 MB binary, no Electron). Talks the
+same 90-byte feature-report protocol OpenRazer / razercfg reverse-engineered,
+over plain `HidD_SetFeature`/`HidD_GetFeature`.
 
 Supported (built-in table; PIDs verified on real hardware — probe any other
 device and pin it via `[device_overrides]`):
@@ -138,7 +140,7 @@ settings now", "Refresh device", "Start with Windows", "Keep speakers awake"
 (holds the speakers out of standby with a near-inaudible dither), and "Exit"
 (releases the HID handle and removes the icon cleanly).
 
-## GUI window (v1.4)
+## GUI window (v1.5 — WebView2)
 
 The tray app ships with a control window that mirrors everything the menu
 does in a friendlier layout: a **DPI slider** (range follows the connected
@@ -146,7 +148,14 @@ sensor's ceiling), a polling-rate dropdown, dropdowns that **remap the mouse
 back/forward buttons** (from "do nothing" to copy/paste/undo/media keys —
 applied live through a low-level mouse hook), a **Snap Tap** checkbox,
 lighting effect + colour picker + **brightness slider**, keep-speakers-awake,
-EQ presets, start-with-Windows, and the refresh / re-apply / exit buttons.
+EQ presets, start-with-Windows, and the refresh / re-apply / close buttons.
+
+Since v1.5 the window is an embedded **Edge WebView2** page (wry + tao) instead
+of raw Win32 controls, so the dark mode is real CSS: every control — sliders,
+dropdowns, checkboxes, colour swatch — follows the theme with no owner-drawing
+tricks. The tray, HID layer and all logic stay native Rust; the page talks to
+it through a small JSON command channel. `WebView2Loader.dll` ships next to
+the exe; the Edge runtime itself is preinstalled on Windows 11.
 
 - Left-click the tray icon to open (or raise) the window; right-click gives
   the classic quick menu. Set `gui = false` in config.toml — or pick

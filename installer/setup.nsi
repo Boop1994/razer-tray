@@ -126,6 +126,10 @@ Section "Install" SecMain
 
     File "..\target\release\razer-tray.exe"
 
+    ; The WebView2 GUI imports WebView2Loader.dll (shipped with the app;
+    ; the Edge runtime itself is preinstalled on Windows 11).
+    File "assets\WebView2Loader.dll"
+
     ; Persist the interface choice from the wizard into the user's config.
     ; Silent installs skip the page, so only an explicit "0" means tray-only.
     ${If} $USE_GUI == "0"
@@ -266,6 +270,7 @@ Section "Uninstall"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "razer-tray"
     DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray"
     Delete "$INSTDIR\razer-tray.exe"
+    Delete "$INSTDIR\WebView2Loader.dll"
     Delete "$INSTDIR\rt-helper.exe"
     RMDir "$INSTDIR"
     ; Equalizer APO and its config are intentionally left in place; remove

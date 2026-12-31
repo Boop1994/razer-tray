@@ -30,8 +30,14 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 toml = "0.8"
 anyhow = "1"
+
+# WebView2 settings GUI (v1.5.0+): wry hosts the Edge WebView2 control in a
+# tao window; the tray itself stays native (tray-icon + muda above).
+wry = "0.58"
+tao = "0.38"
 
 [profile.release]
 opt-level = "z"      # optimise for binary size (zero-bloat)
