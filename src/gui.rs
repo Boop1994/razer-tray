@@ -18,26 +18,29 @@ use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
 use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::Duration;
 
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    CreateFontW, CreateSolidBrush, FillRect, GetStockObject, SetBkColor, SetTextColor,
-    WHITE_BRUSH,
+    BeginPaint, CreateFontW, CreatePen, CreateSolidBrush, DeleteObject, DrawTextW, DT_CENTER,
+    DT_SINGLELINE, DT_VCENTER, EndPaint, FillRect, FrameRect, GetStockObject, PAINTSTRUCT,
+    Polygon, SelectObject, SetBkColor, SetBkMode, SetTextColor, WHITE_BRUSH,
 };
 use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
 use windows_sys::Win32::UI::Controls::{
-    InitCommonControlsEx, SetWindowTheme, INITCOMMONCONTROLSEX, ICC_BAR_CLASSES,
+    InitCommonControlsEx, SetWindowTheme, DRAWITEMSTRUCT, INITCOMMONCONTROLSEX, ICC_BAR_CLASSES,
     ICC_STANDARD_CLASSES, ICC_USEREX_CLASSES, TBM_SETRANGE, TBM_SETPOS,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRectEx, BM_GETCHECK, BM_SETCHECK, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT,
-    CB_SETCURSEL, CreateWindowExW, DefWindowProcW, DispatchMessageW, EnumChildWindows,
-    GetClientRect, GetSystemMetrics, IDC_ARROW, IMAGE_ICON, LR_SHARED, LoadCursorW, LoadImageW,
-    PeekMessageW, PostMessageW, RegisterClassExW, SendMessageW, SetForegroundWindow, SetTimer,
+    AdjustWindowRectEx, BM_GETCHECK, BM_SETCHECK, CallWindowProcW, CB_ADDSTRING,
+    CB_GETCURSEL, CB_RESETCONTENT, CB_SETCURSEL, CreateWindowExW, DefWindowProcW,
+    DispatchMessageW, EnumChildWindows, GWLP_WNDPROC, GetClientRect, GetSystemMetrics,
+    GetWindowTextW, IDC_ARROW, IMAGE_ICON, LR_SHARED, LoadCursorW, LoadImageW, PeekMessageW,
+    PostMessageW, RegisterClassExW, SendMessageW, SetForegroundWindow, SetTimer,
+    SetWindowLongPtrW,
     SetWindowTextW, ShowWindow, SW_HIDE, SW_SHOW, TranslateMessage, WNDCLASSEXW, WS_CAPTION,
     WS_CHILD, WS_EX_WINDOWEDGE, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE, WM_CLOSE, WM_COMMAND,
-    WM_CTLCOLORSTATIC, WM_ERASEBKGND, WM_HSCROLL, WM_QUIT, WM_TIMER,
+    WM_CTLCOLORSTATIC, WM_DRAWITEM, WM_ERASEBKGND, WM_HSCROLL, WM_PAINT, WM_QUIT, WM_TIMER,
 };
 
 use crate::equalizer;
@@ -71,6 +74,25 @@ const ID_TIMER: usize = 7;
 /// Windows-dark-grey background for the theme (32,32,32).
 const DARK_BG: u32 = 32 | (32 << 8) | (32 << 16);
 const LIGHT_TEXT: u32 = 230 | (230 << 8) | (230 << 16);
+/// WM_CTLCOLORLISTBOX (0x13D) — the dropdown list reports its colours here.
+const WM_CTLCOLORLISTBOX: u32 = 317;
+const BS_OWNERDRAW: u32 = 0x00000300;
+const ODS_SELECTED: u32 = 0x0001;
+const ODS_DISABLED: u32 = 0x0002;
+
+fn rgb(r: u32, g: u32, b: u32) -> u32 {
+    r | (g << 8) | (b << 16)
+}
+
+/// (bg, border, text, disabled-text, box-bg) for the owner-drawn controls,
+/// dark or light per the active theme.
+unsafe fn skin(dark: bool) -> (u32, u32, u32, u32, u32) {
+    if dark {
+        (rgb(45, 45, 45), rgb(90, 90, 90), LIGHT_TEXT, rgb(120, 120, 120), rgb(45, 45, 45))
+    } else {
+        (rgb(240, 240, 240), rgb(122, 122, 122), rgb(0, 0, 0), rgb(120, 120, 120), rgb(255, 255, 255))
+    }
+}
 
 const CLIENT_W: i32 = 660;
 const CLIENT_H: i32 = 380;
@@ -411,7 +433,8 @@ unsafe fn init_controls(hwnd: HWND, font: isize) -> Box<Ctl> {
     let cls_combo = wtext("COMBOBOX");
     let cls_tb = wtext("msctls_trackbar32");
     let group = 0x7u32; // BS_GROUPBOX
-    let checkbox = 0x3u32; // BS_AUTOCHECKBOX
+    let checkbox = 0x3u32 | BS_OWNERDRAW; // BS_AUTOCHECKBOX, drawn by us
+    let pushbtn = BS_OWNERDRAW; // drawn by us
     let drop = 0x3u32; // CBS_DROPDOWNLIST
 
     let status = mk(hwnd, &cls_static, "", 0, 12, 8, 636, 20, font, ID_STATUS);
@@ -442,7 +465,7 @@ unsafe fn init_controls(hwnd: HWND, font: isize) -> Box<Ctl> {
     );
     mk(hwnd, &cls_static, "Lighting", 0, 348, 110, 60, 20, font, 0);
     let rgb_cb = mk(hwnd, &cls_combo, "", drop, 410, 106, 140, 300, font, ID_RGB_CB);
-    let color_btn = mk(hwnd, &cls_button, "Colour…", 0, 556, 106, 80, 24, font, ID_COLOR_BTN);
+    let color_btn = mk(hwnd, &cls_button, "Colour…", pushbtn, 556, 106, 80, 24, font, ID_COLOR_BTN);
     mk(hwnd, &cls_static, "Brightness", 0, 348, 140, 70, 20, font, 0);
     let bright_tb = mk(hwnd, &cls_tb, "", 1, 420, 138, 180, 24, font, ID_BRIGHT_TB);
     let bright_lbl = mk(hwnd, &cls_static, "", 0, 604, 140, 36, 20, font, ID_BRIGHT_LBL);
@@ -478,9 +501,16 @@ unsafe fn init_controls(hwnd: HWND, font: isize) -> Box<Ctl> {
         ID_STARTUP_CK,
     );
     let dark_ck = mk(hwnd, &cls_button, "Dark mode", checkbox, 552, 268, 96, 20, font, ID_DARK_CK);
-    let refresh_btn = mk(hwnd, &cls_button, "Refresh device", 0, 348, 298, 140, 26, font, ID_REFRESH_BTN);
-    let reapply_btn = mk(hwnd, &cls_button, "Re-apply settings", 0, 496, 298, 140, 26, font, ID_REAPPLY_BTN);
-    let _exit_btn = mk(hwnd, &cls_button, "Close", 0, 560, 330, 88, 26, font, ID_EXIT_BTN);
+    let refresh_btn = mk(hwnd, &cls_button, "Refresh device", pushbtn, 348, 298, 140, 26, font, ID_REFRESH_BTN);
+    let reapply_btn = mk(hwnd, &cls_button, "Re-apply settings", pushbtn, 496, 298, 140, 26, font, ID_REAPPLY_BTN);
+    let _exit_btn = mk(hwnd, &cls_button, "Close", pushbtn, 560, 330, 88, 26, font, ID_EXIT_BTN);
+
+    // Combos: subclassed so their selection area follows the dark theme.
+    subclass_combo(poll_cb);
+    subclass_combo(back_cb);
+    subclass_combo(fwd_cb);
+    subclass_combo(rgb_cb);
+    subclass_combo(eq_cb);
 
     // Dropdowns whose content never changes.
     for l in RGB_LABELS {
@@ -623,6 +653,31 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             }
             return 0;
         }
+        WM_DRAWITEM => {
+            // Owner-drawn buttons + checkboxes (the theme trick leaves these
+            // white on native Win32).
+            let ds = &*(lparam as *const DRAWITEMSTRUCT);
+            let id = ds.CtlID as i32;
+            if [ID_SNAP_CK, ID_KEEP_CK, ID_STARTUP_CK, ID_DARK_CK].contains(&id) {
+                draw_check(ds);
+            } else if [ID_COLOR_BTN, ID_REFRESH_BTN, ID_REAPPLY_BTN, ID_EXIT_BTN].contains(&id) {
+                draw_button(ds);
+            } else {
+                return DefWindowProcW(hwnd, msg, wparam, lparam);
+            }
+            return 1;
+        }
+        WM_CTLCOLORLISTBOX => {
+            // Dropdown lists (open combos) follow the theme too.
+            if LAST_DARK.load(Ordering::Relaxed) == 1 {
+                let hdc = lparam as _;
+                unsafe {
+                    SetTextColor(hdc, LIGHT_TEXT);
+                    SetBkColor(hdc, DARK_BG);
+                    return dark_brush() as LRESULT;
+                }
+            }
+        }
         WM_CTLCOLORSTATIC => {
             // Light text on the dark background for labels/status lines.
             if LAST_DARK.load(Ordering::Relaxed) == 1 {
@@ -693,6 +748,165 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
 // windows-sys 0.59 doesn't re-export InvalidateRect; link it directly.
 unsafe extern "system" {
     fn InvalidateRect(hwnd: HWND, rect: *const RECT, erase: i32);
+}
+
+// -- owner-drawn / subclassed controls -----------------------------------------
+//
+// The undocumented "DarkMode_Explorer" theme only repaints part of the
+// controls (trackbars yes, combos/buttons/checkboxes no), so those are drawn
+// by hand: buttons + checkboxes via BS_OWNERDRAW (WM_DRAWITEM), combos via a
+// classic subclass overriding WM_PAINT, and the dropdown list colours come
+// from WM_CTLCOLORLISTBOX. Everything follows the live theme.
+
+/// (hwnd, original wndproc) pairs for the subclassed combos.
+static SUBS: Mutex<Vec<(isize, isize)>> = Mutex::new(Vec::new());
+
+unsafe fn subclass_combo(cb: HWND) {
+    let orig = SetWindowLongPtrW(cb, GWLP_WNDPROC, combo_proc as isize);
+    SUBS.lock().unwrap().push((cb as isize, orig));
+}
+
+unsafe extern "system" fn combo_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if msg == WM_PAINT {
+        let dark = LAST_DARK.load(Ordering::Relaxed) == 1;
+        let (_, border, text, _, _) = skin(dark);
+        let mut ps: PAINTSTRUCT = std::mem::zeroed();
+        let hdc = BeginPaint(hwnd, &mut ps);
+        let mut r: RECT = std::mem::zeroed();
+        GetClientRect(hwnd, &mut r);
+        let bg = CreateSolidBrush(if dark { rgb(45, 45, 45) } else { rgb(255, 255, 255) });
+        FillRect(hdc, &r, bg);
+        DeleteObject(bg as _);
+        let fb = CreateSolidBrush(border);
+        FrameRect(hdc, &r, fb);
+        DeleteObject(fb as _);
+        let mut buf = [0u16; 256];
+        let n = GetWindowTextW(hwnd, buf.as_mut_ptr(), 255);
+        SetTextColor(hdc, text);
+        SetBkMode(hdc, 1); // TRANSPARENT
+        let mut tr = RECT {
+            left: r.left + 4,
+            top: r.top,
+            right: r.right - 18,
+            bottom: r.bottom,
+        };
+        DrawTextW(hdc, buf.as_ptr(), n as i32, &mut tr, DT_VCENTER | DT_SINGLELINE);
+        // dropdown arrow
+        let mid = (r.top + r.bottom) / 2;
+        let pts = [
+            POINT { x: r.right - 12, y: mid - 2 },
+            POINT { x: r.right - 6, y: mid - 2 },
+            POINT { x: r.right - 9, y: mid + 3 },
+        ];
+        let ab = CreateSolidBrush(if dark { rgb(200, 200, 200) } else { rgb(0, 0, 0) });
+        let old = SelectObject(hdc, ab as _);
+        Polygon(hdc, pts.as_ptr(), 3);
+        SelectObject(hdc, old);
+        DeleteObject(ab as _);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    if msg == WM_ERASEBKGND {
+        return 1;
+    }
+    if msg == WM_CTLCOLORLISTBOX {
+        // The open dropdown list asks THIS window (its parent) for colours.
+        if LAST_DARK.load(Ordering::Relaxed) == 1 {
+            let hdc = lp as _;
+            unsafe {
+                SetTextColor(hdc, LIGHT_TEXT);
+                SetBkColor(hdc, DARK_BG);
+                return dark_brush() as LRESULT;
+            }
+        }
+    }
+    let orig = SUBS
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(h, _)| *h == hwnd as isize)
+        .map(|(_, o)| *o)
+        .unwrap_or(0);
+    if orig == 0 {
+        return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+    let proc: windows_sys::Win32::UI::WindowsAndMessaging::WNDPROC = std::mem::transmute(orig);
+    CallWindowProcW(proc, hwnd, msg, wp, lp)
+}
+
+/// Owner-drawn push button.
+unsafe fn draw_button(ds: &DRAWITEMSTRUCT) {
+    let dark = LAST_DARK.load(Ordering::Relaxed) == 1;
+    let (bg, border, text, text_dis, _) = skin(dark);
+    let bg = if ds.itemState & ODS_SELECTED != 0 {
+        (bg & 0xFEFEFE) - 0x010101 // a touch darker while pressed
+    } else {
+        bg
+    };
+    let hdc = ds.hDC;
+    let b = CreateSolidBrush(bg);
+    FillRect(hdc, &ds.rcItem, b);
+    DeleteObject(b as _);
+    let fb = CreateSolidBrush(border);
+    FrameRect(hdc, &ds.rcItem, fb);
+    DeleteObject(fb as _);
+    let mut buf = [0u16; 64];
+    let n = GetWindowTextW(ds.hwndItem, buf.as_mut_ptr(), 63);
+    SetTextColor(hdc, if ds.itemState & ODS_DISABLED != 0 { text_dis } else { text });
+    SetBkMode(hdc, 1);
+    let mut r = ds.rcItem;
+    DrawTextW(
+        hdc,
+        buf.as_ptr(),
+        n as i32,
+        &mut r,
+        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+    );
+}
+
+/// Owner-drawn checkbox: dark box, blue tick, light label.
+unsafe fn draw_check(ds: &DRAWITEMSTRUCT) {
+    let dark = LAST_DARK.load(Ordering::Relaxed) == 1;
+    let (bg, border, text, text_dis, boxbg) = skin(dark);
+    let _ = bg;
+    let hdc = ds.hDC;
+    let r = ds.rcItem;
+    let mut buf = [0u16; 64];
+    let n = GetWindowTextW(ds.hwndItem, buf.as_mut_ptr(), 63);
+    SetTextColor(hdc, if ds.itemState & ODS_DISABLED != 0 { text_dis } else { text });
+    SetBkMode(hdc, 1);
+    let mut tr = RECT {
+        left: r.left + 24,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+    };
+    DrawTextW(hdc, buf.as_ptr(), n as i32, &mut tr, DT_VCENTER | DT_SINGLELINE);
+    let mid_y = (r.top + r.bottom) / 2;
+    let boxr = RECT {
+        left: r.left,
+        top: mid_y - 8,
+        right: r.left + 16,
+        bottom: mid_y + 8,
+    };
+    let bb = CreateSolidBrush(boxbg);
+    FillRect(hdc, &boxr, bb);
+    DeleteObject(bb as _);
+    let fb = CreateSolidBrush(border);
+    FrameRect(hdc, &boxr, fb);
+    DeleteObject(fb as _);
+    if SendMessageW(ds.hwndItem, BM_GETCHECK, 0, 0) != 0 {
+        let pen = CreatePen(0, 2, rgb(0, 120, 215));
+        let old = SelectObject(hdc, pen as _);
+        let pts = [
+            POINT { x: r.left + 3, y: mid_y },
+            POINT { x: r.left + 6, y: mid_y + 4 },
+            POINT { x: r.left + 12, y: mid_y - 4 },
+        ];
+        Polygon(hdc, pts.as_ptr(), 3);
+        SelectObject(hdc, old);
+        DeleteObject(pen as _);
+    }
 }
 
 unsafe fn dark_brush() -> *mut std::ffi::c_void {
