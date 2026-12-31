@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use tray_icon::menu::{
     CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
 };
-use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows_sys::Win32::UI::Controls::Dialogs::{
     ChooseColorW, CHOOSECOLORW, CC_FULLOPEN, CC_RGBINIT,
 };
@@ -18,6 +18,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::caps::DeviceCaps;
 use crate::config::{self, Config, RgbMode};
 use crate::equalizer;
+use crate::remap;
 use crate::protocol::{apply_all, DeviceBattery, RazerBus};
 use crate::uidlg;
 
@@ -33,7 +34,7 @@ const ID_POLL_PREFIX: &str = "poll-";
 /// RGB effect menu items in display order. The effect id (firmware 0F:02
 /// code) drives the "unsupported effect" greying-out from the firmware's
 /// supported-effects list.
-const RGB_MODES: [RgbMode; 9] = [
+pub(crate) const RGB_MODES: [RgbMode; 9] = [
     RgbMode::Static,
     RgbMode::Breathing,
     RgbMode::Spectrum,
@@ -44,7 +45,7 @@ const RGB_MODES: [RgbMode; 9] = [
     RgbMode::Fire,
     RgbMode::Off,
 ];
-const ID_RGB: [&str; 9] = [
+pub(crate) const ID_RGB: [&str; 9] = [
     "rgb-static",
     "rgb-breathing",
     "rgb-spectrum",
@@ -128,7 +129,7 @@ fn device_label(state: &AppState) -> String {
     }
 }
 
-fn battery_label(state: &AppState) -> String {
+pub(crate) fn battery_label(state: &AppState) -> String {
     // Prefer the per-device pass: one entry per device that answered the
     // battery query ("Battery: Viper V3 Pro 97% · Huntsman V3 Pro TKL 85%").
     let readouts: Vec<String> = state
@@ -534,10 +535,29 @@ pub fn run(mut state: AppState) -> Result<()> {
         }
     }
 
+    crate::gui::init_channel();
+    if state.cfg.gui {
+        crate::gui::spawn();
+        TrayIconEvent::set_event_handler(Some(|ev| {
+            if let TrayIconEvent::Click {
+                button,
+                button_state,
+                ..
+            } = ev
+            {
+                if button == MouseButton::Left && button_state == MouseButtonState::Down {
+                    crate::gui::request_show();
+                }
+            }
+        }));
+    }
+    crate::gui::publish(&state);
+
     let (menu, mut handles) = build_menu(&state);
     let tray = TrayIconBuilder::new()
         .with_icon(tray_icon())
         .with_tooltip("razer-tray")
+        .with_menu_on_left_click(!state.cfg.gui)
         .with_menu(Box::new(menu))
         .build()?;
     refresh_tooltip(&tray, &state);
@@ -556,8 +576,65 @@ pub fn run(mut state: AppState) -> Result<()> {
         //    so they are already in the channel by the time we get here.
         while let Ok(ev) = MenuEvent::receiver().try_recv() {
             let id: &str = ev.id().as_ref();
-            if id == ID_EXIT {
+            if !handle_action(&mut state, &tray, &mut handles, &mut last_heal, id) {
                 break 'main;
+            }
+            update_menu(&handles, &state);
+            refresh_tooltip(&tray, &state);
+            crate::gui::publish(&state);
+        }
+        // Commands from the GUI window reuse the menu's ids.
+        for id in crate::gui::take_commands() {
+            if !handle_action(&mut state, &tray, &mut handles, &mut last_heal, &id) {
+                break 'main;
+            }
+            update_menu(&handles, &state);
+            refresh_tooltip(&tray, &state);
+            crate::gui::publish(&state);
+        }
+
+
+        // 2) Pump every pending window message with NO message filter.
+        //    (The previous GetMessageW(msg, _, 0, 250) call treated 250 as a
+        //    timeout, but those args are actually min/max message filters —
+        //    WM_COMMAND (273) and the tray callback (6002) never got
+        //    dispatched, so menu clicks were silently dropped.)
+        while unsafe { PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) } != 0 {
+            if msg.message == WM_QUIT {
+                break 'main;
+            }
+            unsafe {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+
+        // 3) Battery polling + a short nap (50 ms wake cost is negligible).
+        if last_battery.elapsed() >= poll_interval {
+            battery_tick(&mut state, &mut last_heal);
+            update_menu(&handles, &state);
+            refresh_tooltip(&tray, &state);
+            crate::gui::publish(&state);
+            last_battery = Instant::now();
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    // Dropping the tray icon removes it from the notification area cleanly;
+    // the HID handle is released when AppState (and its Mutex<BusInner>) drops.
+    drop(tray);
+    Ok(())
+}
+
+fn handle_action(
+    state: &mut AppState,
+    tray: &TrayIcon,
+    handles: &mut MenuHandles,
+    last_heal: &mut Instant,
+    id: &str,
+) -> bool {
+            if id == ID_EXIT {
+                return false;
             } else if let Some(v) = id.strip_prefix(ID_DPI_PREFIX).and_then(|s| s.parse::<u32>().ok()) {
                 // Belt-and-braces: the menu already hides presets above the
                 // sensor ceiling; refuse anything outside it anyway.
@@ -697,6 +774,50 @@ pub fn run(mut state: AppState) -> Result<()> {
                         format!("Snap Tap change failed: {e} — onboard toggle: FN + Left Shift")
                     }
                 };
+            } else if let Some(v) = id.strip_prefix("bright-").and_then(|s| s.parse::<u8>().ok()) {
+                // Brightness slider from the GUI: apply + remember.
+                state.status = match state.bus.set_brightness(v) {
+                    Ok(()) => {
+                        let _ = state.cfg.save_rgb_brightness(v);
+                        format!("brightness {v}%")
+                    }
+                    Err(e) => format!("set brightness failed: {e}"),
+                };
+            } else if let Some(hex) = id.strip_prefix("color-") {
+                // Colour picked inside the GUI window.
+                let saved = match state.cfg.save_rgb_color(hex) {
+                    Ok(()) => String::new(),
+                    Err(e) => format!(" (config not saved: {e})"),
+                };
+                state.status = if state.active_rgb == Some(RgbMode::Static) {
+                    let (r2, g2, b2) = state.cfg.rgb_color_bytes();
+                    match state.bus.set_rgb_mode(RgbMode::Static, [r2, g2, b2]) {
+                        Ok(()) => format!("static colour {hex}{saved}"),
+                        Err(e) => format!("set RGB failed: {e}"),
+                    }
+                } else {
+                    format!("static colour {hex}{saved} — applies when Static is selected")
+                };
+            } else if let Some(a) = id.strip_prefix("remap-back-") {
+                if remap::valid(a) {
+                    remap::set_settings(a, &state.cfg.mouse_forward_action);
+                    let fwd = state.cfg.mouse_forward_action.clone();
+                    let res = state.cfg.save_remap(a, &fwd);
+                    state.status = match res {
+                        Ok(()) => format!("Back button -> {}", remap::label(a)),
+                        Err(e) => format!("remap failed: {e}"),
+                    };
+                }
+            } else if let Some(a) = id.strip_prefix("remap-fwd-") {
+                if remap::valid(a) {
+                    remap::set_settings(&state.cfg.mouse_back_action, a);
+                    let bk = state.cfg.mouse_back_action.clone();
+                    let res = state.cfg.save_remap(&bk, a);
+                    state.status = match res {
+                        Ok(()) => format!("Forward button -> {}", remap::label(a)),
+                        Err(e) => format!("remap failed: {e}"),
+                    };
+                }
             } else if let Some(preset_id) = id.strip_prefix(ID_EQ_PREFIX) {
                 // Equalizer preset: write preset.txt + bump the reload watch.
                 state.status = match equalizer::apply_preset(preset_id, &state.cfg.eq_device) {
@@ -721,7 +842,7 @@ pub fn run(mut state: AppState) -> Result<()> {
                     Ok(name) => {
                         state.device_name = name;
                         state.supported_fx = state.bus.supported_fx();
-                        refresh_caps(&mut state);
+                        refresh_caps(state);
                         let log = apply_all(&state.bus, &state.cfg);
                         state.status = format!("applied {} step(s)", log.len());
                         state.active_dpi = Some(state.cfg.dpi_preset_default);
@@ -729,7 +850,7 @@ pub fn run(mut state: AppState) -> Result<()> {
                         state.active_rgb = Some(state.cfg.rgb_mode);
                         let (new_menu, new_handles) = build_menu(&state);
                         tray.set_menu(Some(Box::new(new_menu)));
-                        handles = new_handles;
+                        *handles = new_handles;
                     }
                     Err(e) => state.status = format!("reconnect failed: {e}"),
                 }
@@ -743,16 +864,16 @@ pub fn run(mut state: AppState) -> Result<()> {
                     Ok(name) => {
                         state.device_name = name;
                         state.supported_fx = state.bus.supported_fx();
-                        refresh_caps(&mut state);
+                        refresh_caps(state);
                         state.batteries.clear();
                         state.battery = None;
-                        battery_tick(&mut state, &mut last_heal);
+                        battery_tick(state, last_heal);
                         state.status = format!("device refreshed: {}", state.device_name);
                         // The connected set may have changed (hotplug): menu
                         // sections must match what is connected NOW.
                         let (new_menu, new_handles) = build_menu(&state);
                         tray.set_menu(Some(Box::new(new_menu)));
-                        handles = new_handles;
+                        *handles = new_handles;
                     }
                     Err(e) => {
                         state.batteries.clear();
@@ -807,37 +928,5 @@ pub fn run(mut state: AppState) -> Result<()> {
                 }
                 handles.startup.set_checked(state.startup);
             }
-            update_menu(&handles, &state);
-            refresh_tooltip(&tray, &state);
-        }
-
-        // 2) Pump every pending window message with NO message filter.
-        //    (The previous GetMessageW(msg, _, 0, 250) call treated 250 as a
-        //    timeout, but those args are actually min/max message filters —
-        //    WM_COMMAND (273) and the tray callback (6002) never got
-        //    dispatched, so menu clicks were silently dropped.)
-        while unsafe { PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) } != 0 {
-            if msg.message == WM_QUIT {
-                break 'main;
-            }
-            unsafe {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-        }
-
-        // 3) Battery polling + a short nap (50 ms wake cost is negligible).
-        if last_battery.elapsed() >= poll_interval {
-            battery_tick(&mut state, &mut last_heal);
-            update_menu(&handles, &state);
-            refresh_tooltip(&tray, &state);
-            last_battery = Instant::now();
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-
-    // Dropping the tray icon removes it from the notification area cleanly;
-    // the HID handle is released when AppState (and its Mutex<BusInner>) drops.
-    drop(tray);
-    Ok(())
+    true
 }

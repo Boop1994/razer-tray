@@ -138,6 +138,22 @@ settings now", "Refresh device", "Start with Windows", "Keep speakers awake"
 (holds the speakers out of standby with a near-inaudible dither), and "Exit"
 (releases the HID handle and removes the icon cleanly).
 
+## GUI window (v1.4)
+
+The tray app ships with a control window that mirrors everything the menu
+does in a friendlier layout: a **DPI slider** (range follows the connected
+sensor's ceiling), a polling-rate dropdown, dropdowns that **remap the mouse
+back/forward buttons** (from "do nothing" to copy/paste/undo/media keys —
+applied live through a low-level mouse hook), a **Snap Tap** checkbox,
+lighting effect + colour picker + **brightness slider**, keep-speakers-awake,
+EQ presets, start-with-Windows, and the refresh / re-apply / exit buttons.
+
+- Left-click the tray icon to open (or raise) the window; right-click gives
+  the classic quick menu. Set `gui = false` in config.toml — or pick
+  "Tray only" in the installer — for menu-on-left-click behaviour instead.
+- Closing the window only hides it: reopening is instant and the mouse
+  remap keeps working while it is hidden.
+
 ## Config reference (`%APPDATA%\razer-tray\config.toml`)
 
 | Key | Default | Meaning |
@@ -153,6 +169,9 @@ settings now", "Refresh device", "Start with Windows", "Keep speakers awake"
 | `battery_poll_secs` | `60` | battery readout interval; `0` disables |
 | `keep_speakers_awake` | `true` | hold the default output (your speakers) out of standby with a near-inaudible dither stream; `false` disables it (also a tray toggle) |
 | `keepalive_dither` | `2` | dither level for that stream, in 16-bit units; `2` = ±1 LSB (~-96 dBFS, inaudible). Raise (e.g. `16`) only if the speakers still sleep at the silent floor |
+| `gui` | `true` | `true` = left-click the tray icon opens the control window; `false` = left-click shows the quick menu (the installer asks which you want) |
+| `mouse_back_action` | `"none"` | what the mouse back button does: `none`, `left`, `right`, `middle`, `double-left`, `copy`, `paste`, `cut`, `undo`, `select-all`, `play`, `next`, `prev`, `vol-up`, `vol-down`, `mute` |
+| `mouse_forward_action` | `"none"` | same list of actions for the mouse forward button |
 | `crc_from` | `2` | first byte of the XOR CRC range; set `1` only if `--probe` shows BAD_CRC everywhere |
 | `[device_overrides."<key>"]` | — | per-device `name`, `pid`, `transaction_id`, `hyper_polling`, `extended_fx`, `led_type`, `supports_*` |
 

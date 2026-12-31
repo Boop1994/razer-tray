@@ -1,0 +1,142 @@
+razer-tray device scan  (read-only, VID 0x1532)
+-------------------------------------------
+
+interface #0  VID 0x1532  PID 0x02A7  usage page 0x000C  usage 0x01  feature report 91 bytes
+  product : Razer Huntsman V3 Pro TKL
+  path    : \\?\hid#vid_1532&pid_02a7&mi_03#8&1052869&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  CONTROL collection (this one speaks the Razer protocol)
+  table   : Razer Huntsman V3 Pro Tenkeyless (PID confirmed)
+  caps    : keyboard — no DPI control — polling 125/500/1000/2000/4000/8000 Hz — Snap Tap: yes
+  serial  : "PM2436F95500357"  (txn 0x1F works)
+  firmware: status 0x02  args [01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00]
+  battery : status 0x05 (no data)
+  dpi     : status 0x05 (no data)
+  polling : status 0x02  args [00 08 00 00 00 00 00 00 00 00 00 00 00 00 00 00]
+  led brt : status 0x02  args [01 00 CC 00 00 00 00 00 00 00 00 00 00 00 00 00]  -> 204 / 255
+
+interface #1  VID 0x1532  PID 0x02A7  usage page 0x0001  usage 0x00  feature report 0 bytes
+  product : Razer Huntsman V3 Pro TKL
+  path    : \\?\hid#vid_1532&pid_02a7&mi_01&col07#8&255b1013&0&0006#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #2  VID 0x1532  PID 0x00C1  usage page 0x000C  usage 0x01  feature report 0 bytes
+  product : 
+  path    : \\?\hid#vid_1532&pid_00c1&mi_00&col03&col01#b&8377330&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #4  VID 0x1532  PID 0x00C1  usage page 0x0001  usage 0x00  feature report 0 bytes
+  product : Razer Viper V3 Pro
+  path    : \\?\hid#vid_1532&pid_00c1&mi_01&col05#a&4d35b02&0&0004#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #8  VID 0x1532  PID 0x00C1  usage page 0x0001  usage 0x80  feature report 0 bytes
+  product : 
+  path    : \\?\hid#vid_1532&pid_00c1&mi_00&col03&col02#b&8377330&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #9  VID 0x1532  PID 0x00C1  usage page 0x0001  usage 0x00  feature report 0 bytes
+  product : Razer Viper V3 Pro
+  path    : \\?\hid#vid_1532&pid_00c1&mi_01&col06#a&4d35b02&0&0005#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #10  VID 0x1532  PID 0x02A7  usage page 0xFF00  usage 0x00  feature report 0 bytes
+  product : Razer Huntsman V3 Pro TKL
+  path    : \\?\hid#vid_1532&pid_02a7&mi_05#8&276560e5&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #11  VID 0x1532  PID 0x00C1  usage page 0x0001  usage 0x06  feature report 0 bytes
+  product : Razer Viper V3 Pro
+  path    : \\?\hid#vid_1532&pid_00c1&mi_01&col01#a&4d35b02&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}\kbd
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #12  VID 0x1532  PID 0x00C1  usage page 0x0001  usage 0x02  feature report 0 bytes
+  product : Razer Viper V3 Pro
+  path    : \\?\hid#vid_1532&pid_00c1&mi_01&col02#a&4d35b02&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #13  VID 0x1532  PID 0x02A7  usage page 0x0001  usage 0x02  feature report 0 bytes
+  product : Razer Huntsman V3 Pro TKL
+  path    : \\?\hid#vid_1532&pid_02a7&mi_02#8&122af3d5&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #14  VID 0x1532  PID 0x02A7  usage page 0x0001  usage 0x06  feature report 0 bytes
+  product : Razer Huntsman V3 Pro TKL
+  path    : \\?\hid#vid_1532&pid_02a7&mi_01&col01#8&255b1013&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}\kbd
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #15  VID 0x1532  PID 0x00C1  usage page 0x000C  usage 0x01  feature report 0 bytes
+  product : Razer Viper V3 Pro
+  path    : \\?\hid#vid_1532&pid_00c1&mi_01&col03#a&4d35b02&0&0002#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #16  VID 0x1532  PID 0x02A7  usage page 0x000C  usage 0x01  feature report 0 bytes
+  product : Razer Huntsman V3 Pro TKL
+  path    : \\?\hid#vid_1532&pid_02a7&mi_01&col02#8&255b1013&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #17  VID 0x1532  PID 0x05AD  usage page 0x000C  usage 0x01  feature report 64 bytes
+  product : Mako X
+  path    : \\?\hid#vid_1532&pid_05ad&mi_00&col01#a&397a602d&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #18  VID 0x1532  PID 0x02A7  usage page 0x0001  usage 0x80  feature report 0 bytes
+  product : Razer Huntsman V3 Pro TKL
+  path    : \\?\hid#vid_1532&pid_02a7&mi_01&col03#8&255b1013&0&0002#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #19  VID 0x1532  PID 0x05AD  usage page 0xFF00  usage 0x01  feature report 0 bytes
+  product : Mako X
+  path    : \\?\hid#vid_1532&pid_05ad&mi_00&col02#a&397a602d&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #20  VID 0x1532  PID 0x00C1  usage page 0x0001  usage 0x80  feature report 0 bytes
+  product : Razer Viper V3 Pro
+  path    : \\?\hid#vid_1532&pid_00c1&mi_01&col04#a&4d35b02&0&0003#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #21  VID 0x1532  PID 0x02A7  usage page 0x0001  usage 0x00  feature report 0 bytes
+  product : Razer Huntsman V3 Pro TKL
+  path    : \\?\hid#vid_1532&pid_02a7&mi_01&col04#8&255b1013&0&0003#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #22  VID 0x1532  PID 0x02A7  usage page 0x0001  usage 0x00  feature report 0 bytes
+  product : Razer Huntsman V3 Pro TKL
+  path    : \\?\hid#vid_1532&pid_02a7&mi_01&col05#8&255b1013&0&0004#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #23  VID 0x1532  PID 0x00C1  usage page 0x0001  usage 0x02  feature report 91 bytes
+  product : Razer Viper V3 Pro
+  path    : \\?\hid#vid_1532&pid_00c1&mi_00#a&e5cc13c&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  CONTROL collection (this one speaks the Razer protocol)
+  table   : Razer Viper V3 Pro (PID confirmed)
+  caps    : mouse — DPI up to 30000 — polling 125/500/1000/2000/4000/8000 Hz
+  serial  : "PM2428H32104918"  (txn 0x1F works)
+  firmware: status 0x02  args [01 0B 00 00 00 00 00 00 00 00 00 00 00 00 00 00]
+  battery : status 0x02  args [00 E3 00 00 00 00 00 00 00 00 00 00 00 00 00 00]  -> 227 raw / ~89%
+  dpi     : status 0x02  args [00 06 0E 06 0E 00 00 00 00 00 00 00 00 00 00 00]  -> x=1550 y=1550
+  polling : status 0x02  args [00 08 00 00 00 00 00 00 00 00 00 00 00 00 00 00]
+  led brt : status 0x05 (no data)
+
+interface #25  VID 0x1532  PID 0x02A7  usage page 0x0059  usage 0x01  feature report 51 bytes
+  product : Razer Huntsman V3 Pro TKL
+  path    : \\?\hid#vid_1532&pid_02a7&mi_04#8&143544a7&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #26  VID 0x1532  PID 0x00C1  usage page 0x0001  usage 0x06  feature report 0 bytes
+  product : Razer Viper V3 Pro
+  path    : \\?\hid#vid_1532&pid_00c1&mi_02#a&18037740&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}\kbd
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #27  VID 0x1532  PID 0x02A7  usage page 0x0001  usage 0x06  feature report 0 bytes
+  product : Razer Huntsman V3 Pro TKL
+  path    : \\?\hid#vid_1532&pid_02a7&mi_00#8&388b2c51&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}\kbd
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+interface #29  VID 0x1532  PID 0x02A7  usage page 0x0001  usage 0x00  feature report 0 bytes
+  product : Razer Huntsman V3 Pro TKL
+  path    : \\?\hid#vid_1532&pid_02a7&mi_01&col06#8&255b1013&0&0005#{4d1e55b2-f16f-11cf-88cb-001111000030}
+  (not a control collection — no 91-byte feature report; protocol reads skipped)
+
+Done. If a PID was wrong/missing, edit %APPDATA%\razer-tray\config.toml:
+  [device_overrides."<profile-key>"]
+  pid = 0x....   transaction_id = 0x..

@@ -28,6 +28,7 @@ namespace RtHelper
                 if (args.Length < 1) return 2;
                 string action = args[0];
                 if (action == "kill-tray") return KillTray();
+                if (action == "set-cfg") return SetCfg(args);
                 if (action == "path-exists") return PathExists(args);
                 if (action == "acl-config") return AclConfig(args);
                 if (action == "acl-registry") return AclRegistry(args);
@@ -89,6 +90,51 @@ namespace RtHelper
             bool exists = Directory.Exists(args[1]) || File.Exists(args[1]);
             SetMarker(exists);
             return 0;
+        }
+
+        // set-cfg <key> <value> : set a single key in the user's config.toml
+        // (the installer's "GUI vs tray-only" choice). Creates the file and
+        // folder when absent; edits the line in place when present so every
+        // other key (and its comment) survives.
+        static int SetCfg(string[] args)
+        {
+            if (args.Length < 3) return 2;
+            try
+            {
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "razer-tray");
+                Directory.CreateDirectory(dir);
+                string path = Path.Combine(dir, "config.toml");
+                string line = args[1] + " = " + args[2];
+                string[] lines = File.Exists(path) ? File.ReadAllLines(path) : new string[0];
+                string prefix = args[1] + " ";
+                string prefixEq = args[1] + "=";
+                bool found = false;
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string t = lines[i].TrimStart();
+                    if (t.StartsWith(prefix) || t.StartsWith(prefixEq))
+                    {
+                        lines[i] = line;
+                        found = true;
+                    }
+                }
+                if (found)
+                {
+                    File.WriteAllLines(path, lines);
+                }
+                else
+                {
+                    using (StreamWriter w = new StreamWriter(path, true))
+                    {
+                        if (lines.Length > 0) w.WriteLine();
+                        w.WriteLine(line);
+                    }
+                }
+                return 0;
+            }
+            catch { return 1; }
         }
 
         // acl-config <dir> : give the current user Modify on the Equalizer APO

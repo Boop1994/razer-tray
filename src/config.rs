@@ -124,6 +124,14 @@ pub struct Config {
     /// (~-96 dBFS, the inaudible quantization floor). Raise only if the
     /// speakers still sleep at the floor; lower is always quieter.
     pub keepalive_dither: u16,
+    /// GUI window mode: `true` = left-click on the tray icon opens the GUI
+    /// window (right-click still shows the quick menu); `false` = tray-only,
+    /// left-click shows the menu like before. Set by the installer's choice.
+    pub gui: bool,
+    /// Mouse side-button remap targets; ids from src/remap.rs `ACTIONS`
+    /// ("none" = leave the button's Windows default alone).
+    pub mouse_back_action: String,
+    pub mouse_forward_action: String,
     /// First byte included in the XOR CRC. 2 = spec default (bytes 2..=87).
     /// Some devices (openrazer-documented) expect 1 — flip to 1 if every
     /// command is rejected with BAD_CRC.
@@ -147,6 +155,9 @@ impl Default for Config {
             eq_device: "Mako".to_string(),
             keep_speakers_awake: true,
             keepalive_dither: 2,
+            gui: true,
+            mouse_back_action: "none".to_string(),
+            mouse_forward_action: "none".to_string(),
             crc_from: 2,
             device_overrides: HashMap::new(),
         }
@@ -203,6 +214,17 @@ keep_speakers_awake = true
 # inaudible quantization floor). Raise (e.g. to 16) only if the speakers
 # still sleep at the silent floor; the tray reports when it can't open audio.
 keepalive_dither = 2
+
+# GUI window: left-click on the tray icon opens the settings window
+# (right-click always shows the quick menu). false = tray-only mode.
+gui = true
+
+# Mouse side-button remap — what Back / Forward do instead of the default
+# "back" / "forward" navigation. Values: none | left | right | middle |
+# double-left | copy | paste | cut | undo | select-all | play | next |
+# prev | vol-up | vol-down | mute
+mouse_back_action = "none"
+mouse_forward_action = "none"
 
 # First byte of the XOR CRC range. 2 = standard (bytes 2..=87).
 # Set to 1 only if --probe shows BAD_CRC on every response.
@@ -332,6 +354,31 @@ impl Config {
             "keep_speakers_awake",
             format!("keep_speakers_awake = {on}"),
         )])
+    }
+
+    /// Persist the GUI-mode choice the same in-place way.
+    pub fn save_gui(&mut self, on: bool) -> Result<()> {
+        self.gui = on;
+        self.write_lines(&[("gui", format!("gui = {on}"))])
+    }
+
+    /// Persist the mouse side-button remap choices in place.
+    pub fn save_remap(&mut self, back: &str, forward: &str) -> Result<()> {
+        self.mouse_back_action = back.to_string();
+        self.mouse_forward_action = forward.to_string();
+        self.write_lines(&[
+            ("mouse_back_action", format!("mouse_back_action = \"{back}\"")),
+            (
+                "mouse_forward_action",
+                format!("mouse_forward_action = \"{forward}\""),
+            ),
+        ])
+    }
+
+    /// Persist the RGB brightness in place (the GUI's brightness slider).
+    pub fn save_rgb_brightness(&mut self, pct: u8) -> Result<()> {
+        self.rgb_brightness = pct;
+        self.write_lines(&[("rgb_brightness", format!("rgb_brightness = {pct}"))])
     }
 
     /// Ensure the file exists, then open it for editing. Returns its path so

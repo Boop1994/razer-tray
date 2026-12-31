@@ -26,10 +26,10 @@ OutFile "..\dist\razer-tray-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\razer-tray"
 RequestExecutionLevel admin
 
-VIProductVersion "1.3.1.0"
+VIProductVersion "1.4.0.0"
 VIAddVersionKey "ProductName" "razer-tray"
-VIAddVersionKey "ProductVersion" "1.3.1.0"
-VIAddVersionKey "FileVersion" "1.3.1.0"
+VIAddVersionKey "ProductVersion" "1.4.0.0"
+VIAddVersionKey "FileVersion" "1.4.0.0"
 VIAddVersionKey "FileDescription" "razer-tray setup (Razer tray app + Equalizer APO)"
 VIAddVersionKey "LegalCopyright" "MIT"
 VIAddVersionKey "Comments" "Bundles Equalizer APO (sourceforge.net/projects/equalizerapo)"
@@ -42,11 +42,15 @@ Var APOROOT
 Var CFGDIR
 Var INSTALL_APO
 Var DIALOG_APO_CHECK
+Var USE_GUI
+Var DIALOG_GUI_RADIO
+Var DIALOG_GUI_TRAY
 
 !define MUI_WELCOMEPAGE_TEXT "This wizard installs razer-tray, a small tray app for your Razer devices.$\r$\n$\r$\nOn the next screen you can choose whether to also install the bundled Equalizer APO audio engine - it is only needed for the Equalizer presets in the tray menu.$\r$\n$\r$\nClick Next to continue."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom APOOptionsPage APOOptionsPageLeave
+Page custom GuiChoicePage GuiChoicePageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -79,6 +83,36 @@ Function APOOptionsPageLeave
     ${EndIf}
 FunctionEnd
 
+; ------------------------------------------------------------------
+; Interface page: full control window (GUI) vs menu-only tray. The
+; choice is persisted as "gui = true/false" in the user's config.toml
+; by the helper (NSIS cannot edit the file safely while it may not
+; exist yet).
+; ------------------------------------------------------------------
+Function GuiChoicePage
+    !insertmacro MUI_HEADER_TEXT "Choose your interface" "How should the tray app behave when you left-click its icon?"
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+        Abort
+    ${EndIf}
+    ${NSD_CreateRadioButton} 0 8u 100% 14u "With control window (GUI) - left-click opens sliders and dropdowns for everything (recommended)"
+    Pop $DIALOG_GUI_RADIO
+    ${NSD_CreateRadioButton} 0 30u 100% 14u "Tray only - left-click shows the quick menu"
+    Pop $DIALOG_GUI_TRAY
+    ${NSD_SetState} $DIALOG_GUI_RADIO ${BST_CHECKED}
+    nsDialogs::Show
+FunctionEnd
+
+Function GuiChoicePageLeave
+    ${NSD_GetState} $DIALOG_GUI_RADIO $0
+    ${If} $0 == ${BST_CHECKED}
+        StrCpy $USE_GUI "1"
+    ${Else}
+        StrCpy $USE_GUI "0"
+    ${EndIf}
+FunctionEnd
+
 Section "Install" SecMain
 
     ; ------------------------------------------------------------------
@@ -91,6 +125,14 @@ Section "Install" SecMain
     ExecWait '"$INSTDIR\rt-helper.exe" kill-tray'
 
     File "..\target\release\razer-tray.exe"
+
+    ; Persist the interface choice from the wizard into the user's config.
+    ; Silent installs skip the page, so only an explicit "0" means tray-only.
+    ${If} $USE_GUI == "0"
+    ExecWait '"$INSTDIR\rt-helper.exe" set-cfg gui false'
+    ${Else}
+    ExecWait '"$INSTDIR\rt-helper.exe" set-cfg gui true'
+    ${EndIf}
 
     ; ------------------------------------------------------------------
     ; 2. Equalizer APO: reuse an existing install, else install the
@@ -209,7 +251,7 @@ Section "Install" SecMain
     ; ------------------------------------------------------------------
     WriteUninstaller "$INSTDIR\Uninstall razer-tray.exe"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayName" "razer-tray"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayVersion" "1.3.1.0"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayVersion" "1.4.0.0"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "Publisher" "razer-tray"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "InstallLocation" "$INSTDIR"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayIcon" "$INSTDIR\razer-tray.exe"

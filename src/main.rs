@@ -7,9 +7,11 @@
 mod caps;
 mod config;
 mod equalizer;
+mod gui;
 mod keepalive;
 mod pngw;
 mod protocol;
+mod remap;
 mod tray;
 mod uidlg;
 
@@ -27,7 +29,11 @@ fn print_help() {
         r#"razer-tray — direct USB HID control of Razer peripherals (no Synapse)
 
 USAGE:
-    razer-tray.exe            start the system tray (applies config on startup)
+    razer-tray.exe            start the system tray + GUI (applies config on
+                              startup). Left-click the tray icon opens the GUI
+                              window (sliders + dropdowns for everything);
+                              right-click shows the quick menu. With gui = false
+                              in config.toml, left-click shows the menu instead.
     razer-tray.exe --probe    enumerate 0x1532 HID interfaces + safe read-only
                               battery/DPI/firmware/polling queries (no writes)
     razer-tray.exe --fxtest [pid]
@@ -217,6 +223,22 @@ fn run() -> Result<()> {
         drop(ka);
         println!("keep-alive: stopped cleanly");
         return Ok(());
+    }
+
+    if args.iter().any(|a| a == "--guishow") {
+        // Hidden dev aid: run the tray normally but pop the GUI window open
+        // after a short delay, so its rendering can be inspected / screenshotted.
+        std::thread::spawn(|| {
+            // The GUI window only exists once the tray thread has finished
+            // probing devices; poll for it instead of racing.
+            for _ in 0..40 {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                if gui::is_open() {
+                    gui::request_show();
+                    return;
+                }
+            }
+        });
     }
 
     if args.iter().any(|a| a == "--openconfig") {

@@ -19,7 +19,32 @@ fn main() {
         // Numeric id 1: Explorer / LoadImage look for the icon GROUP at id 1;
         // a named token like MAINICON leaves the group missing (exe then shows
         // the generic blank icon — user report 2026-12-29).
-        std::fs::write(&rc, format!("1 ICON \"{ico_fwd}\"\n")).expect("write resource.rc");
+        //
+        // RT_MANIFEST (type 24, id 1): opts the process into Common Controls v6
+        // so the GUI window's sliders / combo boxes render with modern visual
+        // styles instead of the grey Win95 look.
+        let vsmf = out_dir.join("razer-tray.manifest");
+        std::fs::write(
+            &vsmf,
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls"
+        version="6.0.0.0" processorArchitecture="*"
+        publicKeyToken="6595b64144ccf1df" language="*"/>
+    </dependentAssembly>
+  </dependency>
+</assembly>
+"#,
+        )
+        .expect("write manifest");
+        let vsmf_fwd = vsmf.display().to_string().replace('\\', "/");
+        std::fs::write(
+            &rc,
+            format!("1 ICON \"{ico_fwd}\"\n1 24 \"{vsmf_fwd}\"\n"),
+        )
+        .expect("write resource.rc");
         match std::process::Command::new("windres.exe")
             .args(["-O", "coff", "-o", obj.to_str().unwrap(), rc.to_str().unwrap()])
             .status()
