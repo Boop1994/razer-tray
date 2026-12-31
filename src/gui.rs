@@ -164,6 +164,7 @@ static GUI_HWND: AtomicIsize = AtomicIsize::new(0);
 struct Ctl {
     font: isize,
     dpi_pos: std::cell::Cell<u32>,
+    dpi_max: std::cell::Cell<u32>,
     bright_pos: std::cell::Cell<u32>,
     status: HWND,
     status2: HWND,
@@ -367,6 +368,7 @@ unsafe fn refresh() {
     );
     SendMessageW(c.dpi_tb, TBM_SETPOS, 1, pos as isize);
     c.dpi_pos.set(pos);
+    c.dpi_max.set(snap.dpi_max);
     set_text(c.dpi_lbl, &format!("{}", pos));
 
     // Polling combo: rebuild only when the supported list changed.
@@ -511,6 +513,10 @@ unsafe fn init_controls(hwnd: HWND, font: isize) -> Box<Ctl> {
     subclass_combo(fwd_cb);
     subclass_combo(rgb_cb);
     subclass_combo(eq_cb);
+    // Trackbars: stock paint leaves white tick stripes in dark mode; draw
+    // them by hand (groove + thumb, no ticks).
+    subclass_tb(dpi_tb);
+    subclass_tb(bright_tb);
 
     // Dropdowns whose content never changes.
     for l in RGB_LABELS {
@@ -530,6 +536,7 @@ unsafe fn init_controls(hwnd: HWND, font: isize) -> Box<Ctl> {
     Box::new(Ctl {
         font,
         dpi_pos: std::cell::Cell::new(50),
+        dpi_max: std::cell::Cell::new(30_000),
         bright_pos: std::cell::Cell::new(80),
         status,
         status2,
@@ -825,6 +832,88 @@ unsafe extern "system" fn combo_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
         }
     }
     let orig = SUBS
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(h, _)| *h == hwnd as isize)
+        .map(|(_, o)| *o)
+        .unwrap_or(0);
+    if orig == 0 {
+        return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+    let proc: windows_sys::Win32::UI::WindowsAndMessaging::WNDPROC = std::mem::transmute(orig);
+    CallWindowProcW(proc, hwnd, msg, wp, lp)
+}
+
+/// (hwnd, original wndproc) pairs for the subclassed trackbars.
+static TB_SUBS: Mutex<Vec<(isize, isize)>> = Mutex::new(Vec::new());
+
+unsafe fn subclass_tb(tb: HWND) {
+    let orig = SetWindowLongPtrW(tb, GWLP_WNDPROC, tb_proc as isize);
+    TB_SUBS.lock().unwrap().push((tb as isize, orig));
+}
+
+/// Trackbars: the stock control paints light grooves + white tick stripes
+/// that clash with the dark theme, so WM_PAINT is fully replaced by a clean
+/// groove + thumb (theme-aware), while all input still goes to the stock proc.
+unsafe extern "system" fn tb_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if msg == WM_PAINT || msg == WM_ERASEBKGND {
+        let dark = LAST_DARK.load(Ordering::Relaxed) == 1;
+        let mut ps: PAINTSTRUCT = std::mem::zeroed();
+        let hdc = if msg == WM_PAINT {
+            BeginPaint(hwnd, &mut ps)
+        } else {
+            wp as _
+        };
+        let mut r: RECT = std::mem::zeroed();
+        GetClientRect(hwnd, &mut r);
+        let bg = CreateSolidBrush(if dark { DARK_BG } else { rgb(255, 255, 255) });
+        FillRect(hdc, &r, bg);
+        DeleteObject(bg as _);
+        let ctl = GUI_CTL.load(Ordering::Relaxed) as *const Ctl;
+        if !ctl.is_null() {
+            let c = &*ctl;
+            let (pos, min, max) = if hwnd == c.dpi_tb {
+                (c.dpi_pos.get(), 50, c.dpi_max.get())
+            } else if hwnd == c.bright_tb {
+                (c.bright_pos.get(), 0, 100)
+            } else {
+                (0, 0, 0)
+            };
+            if max > min {
+                let frac = (pos - min) as f64 / (max - min) as f64;
+                let x0 = r.left + 6;
+                let x1 = r.right - 6;
+                let gx = x0 + (frac * (x1 - x0) as f64) as i32;
+                let mid = (r.top + r.bottom) / 2;
+                let grey = if dark { rgb(90, 90, 90) } else { rgb(122, 122, 122) };
+                let gb = CreateSolidBrush(grey);
+                let gr = RECT {
+                    left: x0,
+                    top: mid - 1,
+                    right: x1,
+                    bottom: mid + 2,
+                };
+                FillRect(hdc, &gr, gb);
+                DeleteObject(gb as _);
+                let kb = CreateSolidBrush(rgb(0, 120, 215));
+                let kr = RECT {
+                    left: gx - 5,
+                    top: mid - 9,
+                    right: gx + 5,
+                    bottom: mid + 9,
+                };
+                FillRect(hdc, &kr, kb);
+                DeleteObject(kb as _);
+            }
+        }
+        if msg == WM_PAINT {
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        return 1;
+    }
+    let orig = TB_SUBS
         .lock()
         .unwrap()
         .iter()
