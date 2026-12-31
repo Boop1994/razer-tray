@@ -6,8 +6,9 @@
 //! with `SendInput` instead. Works for any mouse brand, needs no driver, and
 //! the injected events are tagged so the hook never re-processes them.
 //!
-//! The hook must be installed on a thread that pumps messages — the GUI
-//! thread does that (see src/gui.rs); [`install`] is a no-op-safe bool.
+//! The hook must live on a thread that pumps messages, so [`install`] spawns
+//! a dedicated blocking-pump thread of its own (a shared/sleeping pump would
+//! add latency to every mouse event — fatal at 4-8 kHz polling).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -16,7 +17,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, KEYBDINPUT, MOUSEINPUT, VK_CONTROL,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, SetWindowsHookExW, MSLLHOOKSTRUCT, WH_MOUSE_LL, WM_XBUTTONDOWN,
+    CallNextHookEx, DispatchMessageW, GetMessageW, SetWindowsHookExW, TranslateMessage,
+    MSLLHOOKSTRUCT, WH_MOUSE_LL, WM_XBUTTONDOWN,
 };
 
 /// Selectable actions, (id, label). Ids are persisted in config.toml.
@@ -113,18 +115,34 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: usize, lparam: isize) -> 
     next()
 }
 
-/// Attach the hook to the calling thread (must pump messages). Returns false
-/// only if the system refused the hook.
+/// Spawn a dedicated thread for the hook. `WH_MOUSE_LL` callbacks run on the
+/// installing thread's message pump, and Windows waits for the hook to answer
+/// before delivering ANY mouse input — a busy or sleeping pump adds latency to
+/// every single mouse event, which at 4-8 kHz polling is visible lag and
+/// drift. A thread that blocks on `GetMessageW` (no sleep) answers in
+/// microseconds. Returns false only if the thread or hook failed to start.
 pub fn install() -> bool {
-    unsafe {
-        let h = SetWindowsHookExW(
-            WH_MOUSE_LL,
-            Some(hook_proc),
-            windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()),
-            0,
-        );
-        !h.is_null()
-    }
+    std::thread::Builder::new()
+        .name("razer-tray-remap".to_string())
+        .spawn(|| unsafe {
+            let h = SetWindowsHookExW(
+                WH_MOUSE_LL,
+                Some(hook_proc),
+                windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()),
+                0,
+            );
+            if h.is_null() {
+                eprintln!("remap: SetWindowsHookExW failed");
+                return;
+            }
+            let mut msg = std::mem::zeroed();
+            // Blocking pump: answer hook callbacks immediately.
+            while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        })
+        .is_ok()
 }
 
 // -- synthetic input ---------------------------------------------------------

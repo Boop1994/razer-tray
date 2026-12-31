@@ -718,7 +718,9 @@ pub fn spawn() {
             GUI_HWND.store(hwnd as isize, Ordering::Relaxed);
             GUI_CTL.store(Box::into_raw(ctl) as isize, Ordering::Relaxed);
 
-            // Side-button remap lives on this thread (hooks need a pump).
+            // Side-button remap: the hook gets its own blocking-pump thread
+            // (sharing this GUI thread's pump would add latency to every
+            // mouse event at high polling rates).
             let _ = remap::install();
 
             SetTimer(hwnd, ID_TIMER, 300, None);
