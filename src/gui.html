@@ -70,6 +70,13 @@
   }
   button:hover { border-color: var(--accent); }
   .val { width: 56px; flex: none; text-align: right; color: var(--sub); }
+  input[type="number"].val {
+    background: var(--ctl); color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 3px 6px; font: inherit; text-align: right;
+    -moz-appearance: textfield;
+  }
+  input[type="number"].val::-webkit-outer-spin-button,
+  input[type="number"].val::-webkit-inner-spin-button { -webkit-appearance: none; }
   .btnrow { display: flex; gap: 8px; margin-top: 10px; }
   .btnrow button { flex: 1; }
 </style>
@@ -84,7 +91,8 @@
       <div class="row">
         <label for="dpi">DPI</label>
         <input type="range" id="dpi" min="50" max="30000" value="1550">
-        <span class="val" id="dpiv">1550</span>
+        <input type="number" class="val" id="dpiv" min="50" max="30000" step="50" value="1550"
+               title="Type a DPI value and press Enter">
       </div>
       <div class="row"><label for="poll">Polling</label><select id="poll"></select></div>
       <div class="row"><label for="back">Back</label><select id="back"></select></div>
@@ -178,7 +186,8 @@
     if (s.dpi != null) {
       $("dpi").max = s.dpi_max;
       $("dpi").value = s.dpi;
-      $("dpiv").textContent = s.dpi;
+      $("dpiv").max = s.dpi_max;
+      $("dpiv").value = s.dpi;
     }
     const pol = $("poll");
     const keepPoll = pol.value;
@@ -210,8 +219,22 @@
     applying = false;
   };
 
-  $("dpi").oninput = e => { $("dpiv").textContent = e.target.value; };
+  $("dpi").oninput = e => { $("dpiv").value = e.target.value; };
   $("dpi").onchange = e => { if (!applying) send("dpi-" + e.target.value); };
+  // Custom DPI: type the number yourself, Enter (or blur) applies it.
+  $("dpiv").onchange = e => {
+    if (applying) return;
+    const max = parseInt($("dpi").max, 10) || 30000;
+    let v = parseInt(e.target.value, 10);
+    if (!Number.isFinite(v)) {
+      e.target.value = $("dpi").value;
+      return;
+    }
+    v = Math.max(50, Math.min(max, v));
+    e.target.value = v;
+    $("dpi").value = v;
+    send("dpi-" + v);
+  };
   $("poll").onchange = e => { if (!applying) send("poll-" + e.target.value); };
   $("back").onchange = e => { if (!applying) send("remap-back-" + e.target.value); };
   $("fwd").onchange = e => { if (!applying) send("remap-fwd-" + e.target.value); };
