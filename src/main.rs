@@ -298,6 +298,12 @@ fn run() -> Result<()> {
     }
 
     let cfg = config::Config::load()?;
+
+    // Hand the saved side-button remap to the low-level mouse hook so the
+    // configured actions are live from the first press — not only after the
+    // user touches a dropdown during this session.
+    remap::set_settings(&cfg.mouse_back_action, &cfg.mouse_forward_action);
+
     let bus = protocol::RazerBus::new(&cfg);
 
     let connected = match bus.connect_first() {
@@ -399,5 +405,11 @@ fn run() -> Result<()> {
 
     // Detach from the console so the tray runs with no visible window.
     unsafe { windows_sys::Win32::System::Console::FreeConsole() };
+
+    // Low-level mouse hook for the side-button remap, installed once here so it
+    // also works when the GUI is off (tray-only mode). The GUI no longer
+    // installs its own copy.
+    let _ = remap::install();
+
     tray::run(state)
 }

@@ -83,6 +83,17 @@ static SYNTHESIZING: AtomicBool = AtomicBool::new(false);
 const WM_XBUTTONUP: u32 = 524;
 
 unsafe extern "system" fn hook_proc(code: i32, wparam: usize, lparam: isize) -> isize {
+    static FIRST: AtomicBool = AtomicBool::new(false);
+    if !FIRST.swap(true, Ordering::Relaxed) {
+        eprintln!("remap: first mouse hook callback (msg={})", wparam);
+    }
+    static SEEN: [AtomicBool; 16] = [const { AtomicBool::new(false) }; 16];
+    if (512..525).contains(&(wparam as u32)) {
+        let i = (wparam as u32 - 512) as usize;
+        if !SEEN[i].swap(true, Ordering::Relaxed) {
+            eprintln!("remap: hook saw msg {}", wparam);
+        }
+    }
     let next = || CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam);
     if code < 0 {
         return next();
@@ -93,7 +104,16 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: usize, lparam: isize) -> 
     let msg = wparam as u32;
     if msg == WM_XBUTTONDOWN || msg == WM_XBUTTONUP {
         let ms = lparam as *const MSLLHOOKSTRUCT;
-        let btn = (*ms).mouseData; // 1 = XBUTTON1 (back), 2 = XBUTTON2 (forward)
+        let raw = (*ms).mouseData;
+        // The X-button id usually arrives in the low word (1 = back, 2 =
+        // forward), but some event paths shift it into the high word — accept
+        // both so the remap never silently misses a press.
+        let btn = if raw & 0xFFFF != 0 {
+            raw & 0xFFFF
+        } else {
+            (raw >> 16) & 0xFFFF
+        };
+        eprintln!("remap: xbtn msg={msg} mouseData={raw} btn={btn}");
         let action = if btn == 1 {
             settings().lock().unwrap().back.clone()
         } else if btn == 2 {
@@ -103,6 +123,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: usize, lparam: isize) -> 
         };
         if action != "none" {
             if msg == WM_XBUTTONDOWN {
+                eprintln!("remap: XBUTTON{btn} down -> {action}");
                 SYNTHESIZING.store(true, Ordering::Relaxed);
                 synthesize(&action);
                 SYNTHESIZING.store(false, Ordering::Relaxed);
@@ -135,12 +156,14 @@ pub fn install() -> bool {
                 eprintln!("remap: SetWindowsHookExW failed");
                 return;
             }
+            eprintln!("remap: mouse hook installed");
             let mut msg = std::mem::zeroed();
             // Blocking pump: answer hook callbacks immediately.
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
+            eprintln!("remap: hook pump exited");
         })
         .is_ok()
 }

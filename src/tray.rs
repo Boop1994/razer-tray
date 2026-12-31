@@ -819,6 +819,7 @@ fn handle_action(
                     state.status.push_str(&saved);
                 }
             } else if let Some(a) = id.strip_prefix("remap-back-") {
+                eprintln!("remap cmd: back -> {a}");
                 if remap::valid(a) {
                     remap::set_settings(a, &state.cfg.mouse_forward_action);
                     let fwd = state.cfg.mouse_forward_action.clone();
@@ -829,6 +830,7 @@ fn handle_action(
                     };
                 }
             } else if let Some(a) = id.strip_prefix("remap-fwd-") {
+                eprintln!("remap cmd: forward -> {a}");
                 if remap::valid(a) {
                     remap::set_settings(&state.cfg.mouse_back_action, a);
                     let bk = state.cfg.mouse_back_action.clone();

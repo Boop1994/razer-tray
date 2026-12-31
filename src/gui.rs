@@ -286,8 +286,8 @@ pub fn spawn() {
         .spawn(|| {
             use tao::platform::windows::{EventLoopBuilderExtWindows, WindowExtWindows};
 
-            // Side-button remap: the hook gets its own blocking-pump thread.
-            let _ = remap::install();
+            // Side-button remap hook: installed once by main() so it also runs
+            // in tray-only mode; nothing to do here.
 
             // tao refuses event loops outside the main thread by default; this
             // GUI deliberately runs on its own thread (the tray owns the main
