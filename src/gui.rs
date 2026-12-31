@@ -204,16 +204,43 @@ fn handle_ipc(cmd: &str) {
 
 fn build_window(event_loop: &tao::event_loop::EventLoop<()>) -> Option<tao::window::Window> {
     use tao::dpi::{LogicalPosition, LogicalSize};
+    use tao::platform::windows::WindowExtWindows;
     let sw = unsafe { GetSystemMetrics(0) } as f64;
     let sh = unsafe { GetSystemMetrics(1) } as f64;
     let (w, h) = (780.0f64, 480.0f64);
-    tao::window::WindowBuilder::new()
+    let window = tao::window::WindowBuilder::new()
         .with_title("razer-tray")
         .with_inner_size(LogicalSize::new(w, h))
         .with_position(LogicalPosition::new((sw - w) / 2.0, (sh - h) / 2.0))
         .with_resizable(false)
         .build(event_loop)
-        .ok()
+        .ok()?;
+
+    // Title-bar + taskbar icon: the snake icon embedded in the exe (same one
+    // the tray uses), applied straight to the window handle.
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        LoadImageW, SendMessageW, IMAGE_ICON, LR_SHARED,
+    };
+    const WM_SETICON: u32 = 0x0080;
+    const ICON_SMALL: usize = 0;
+    const ICON_BIG: usize = 1;
+    unsafe {
+        let icon = LoadImageW(
+            GetModuleHandleW(std::ptr::null()),
+            1 as *const u16,
+            IMAGE_ICON,
+            0,
+            0,
+            LR_SHARED,
+        );
+        if !icon.is_null() {
+            let hwnd = window.hwnd() as HWND;
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL, icon as isize);
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG, icon as isize);
+        }
+    }
+    Some(window)
 }
 
 pub fn spawn() {
