@@ -639,6 +639,10 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                                 windows_sys::Win32::UI::Controls::Dialogs::CHOOSECOLORW,
                             >() as u32;
                         cc.hwndOwner = hwnd;
+                        // The v6 dialog WRITES the custom-colour palette back
+                        // through lpCustColors; leaving it NULL crashes it.
+                        static mut CUST: [u32; 16] = [0; 16];
+                        cc.lpCustColors = CUST.as_mut_ptr();
                         cc.rgbResult = (b << 16) | (g << 8) | r;
                         cc.Flags = 0x0000_0001 | 0x0000_0002; // CC_FULLOPEN | CC_RGBINIT
                         if windows_sys::Win32::UI::Controls::Dialogs::ChooseColorW(&mut cc) != 0 {
@@ -946,6 +950,9 @@ unsafe fn apply_theme(hwnd: HWND, dark: bool) {
                 wtext("")
             };
             SetWindowTheme(h, name.as_ptr(), std::ptr::null());
+            // The child was painted before the theme existed (labels stuck
+            // black-on-white); force a repaint with the new colours.
+            InvalidateRect(h, std::ptr::null(), 1);
         }
         1
     }
