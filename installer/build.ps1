@@ -1,4 +1,4 @@
-# Rebuilds dist\razer-tray-setup.exe from this folder.
+# Rebuilds dist\snake-setup.exe from this folder.
 #
 #   1. cargo build --release                (the tray app)
 #   2. csc /target:winexe helper.cs         (the windowless install helper)
@@ -57,6 +57,6 @@ Push-Location $here
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "makensis failed" }
 Pop-Location
 
-$setup = "$repo\dist\razer-tray-setup.exe"
+$setup = "$repo\dist\snake-setup.exe"
 $size = (Get-Item $setup).Length
 Write-Host ("Built {0} ({1:N0} bytes)" -f $setup, $size)

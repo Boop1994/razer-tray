@@ -21,7 +21,7 @@
 //! https://sourceforge.net/p/equalizerapo/wiki/Configuration%20reference/
 //!
 //! The base `config.txt` and the config-directory write permission are set up
-//! once by the installer (`dist\razer-tray-setup.exe`); `apply_preset` below
+//! once by the installer (`dist\snake-setup.exe`); `apply_preset` below
 //! also self-heals the base file if it is missing and the directory happens to
 //! be writable.
 
@@ -162,8 +162,8 @@ pub fn preset_by_id(id: &str) -> Option<&'static EqPreset> {
 pub fn preset_config_text(preset: &EqPreset) -> String {
     let mut out = String::new();
     out.push_str(&format!(
-        "# razer-tray equalizer — active preset: {}\n\
-         # Written automatically by razer-tray; change it from the tray menu.\n",
+        "# snake equalizer — active preset: {}\n\
+         # Written automatically by snake; change it from the tray menu.\n",
         preset.label
     ));
     if preset.preamp_db != 0.0 {
@@ -199,7 +199,7 @@ pub fn preset_config_text(preset: &EqPreset) -> String {
 /// live-reload watch; backslashes are escaped (`\\`) per its string rules.
 pub fn base_config_text(device_pattern: &str) -> String {
     format!(
-        "# razer-tray equalizer — base configuration (managed by razer-tray).\n\
+        "# snake equalizer — base configuration (managed by snake).\n\
          # The active preset lives in preset.txt and is rewritten by the tray app.\n\
          # If your speaker has a different name, change the word after 'Device:'\n\
          # to something that appears in its Windows device name.\n\
@@ -301,7 +301,7 @@ fn write_preset_to(dir: &Path, preset_id: &str) -> Result<PathBuf> {
     let path = dir.join("preset.txt");
     std::fs::write(&path, preset_config_text(preset)).with_context(|| {
         format!(
-            "writing {} — if this is a permissions error, run the razer-tray \
+            "writing {} — if this is a permissions error, run the snake \
              installer once to grant EQ write access",
             path.display()
         )
@@ -318,7 +318,7 @@ fn ensure_base_config(dir: &Path, device_pattern: &str) -> Result<()> {
     std::fs::write(&path, base_config_text(device_pattern)).with_context(|| {
         format!(
             "EQ base config {} is missing and could not be created — run the \
-             razer-tray installer once (it installs Equalizer APO, writes the \
+             snake installer once (it installs Equalizer APO, writes the \
              base config and grants write access)",
             path.display()
         )
@@ -396,7 +396,7 @@ pub fn active_preset_path() -> Option<PathBuf> {
 
 /// Remember the chosen preset so the tray restores it on the next start.
 pub fn save_active_preset(preset_id: &str) -> Result<()> {
-    let path = active_preset_path().context("locating the razer-tray config dir")?;
+    let path = active_preset_path().context("locating the snake config dir")?;
     std::fs::write(&path, preset_id)
         .with_context(|| format!("writing {}", path.display()))?;
     Ok(())
@@ -417,7 +417,7 @@ pub fn load_active_preset() -> Option<String> {
 /// preset file, then poke the reload watch so the change takes effect now.
 pub fn apply_preset(preset_id: &str, device_pattern: &str) -> Result<()> {
     let dir = config_dir().context(
-        "Equalizer APO is not installed. Run the razer-tray installer (or install \
+        "Equalizer APO is not installed. Run the snake installer (or install \
          Equalizer APO from sourceforge.net/projects/equalizerapo) and tick your \
          speaker on its device step.",
     )?;

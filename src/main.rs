@@ -1,9 +1,10 @@
-//! razer-tray — lightweight Razer USB HID tray utility for Windows 11.
+//! Snake — lightweight tray utility for Razer USB HID peripherals on Windows 11.
 //!
 //! Talks to Razer peripherals directly over USB HID (VID 0x1532).
 //! No Synapse, no kernel drivers, no input injection — pure hardware
 //! feature-report writes, so it stays anti-cheat safe.
 
+mod audio;
 mod caps;
 mod config;
 mod equalizer;
@@ -26,34 +27,34 @@ fn main() {
 
 fn print_help() {
     println!(
-        r#"razer-tray — direct USB HID control of Razer peripherals (no Synapse)
+        r#"Snake — direct USB HID control of Razer peripherals (no Synapse)
 
 USAGE:
-    razer-tray.exe            start the system tray + GUI (applies config on
+    snake.exe            start the system tray + GUI (applies config on
                               startup). Left-click the tray icon opens the GUI
                               window (sliders + dropdowns for everything);
                               right-click shows the quick menu. With gui = false
                               in config.toml, left-click shows the menu instead.
-    razer-tray.exe --probe    enumerate 0x1532 HID interfaces + safe read-only
+    snake.exe --probe    enumerate 0x1532 HID interfaces + safe read-only
                               battery/DPI/firmware/polling queries (no writes)
-    razer-tray.exe --fxtest [pid]
+    snake.exe --fxtest [pid]
                               lighting command sweep: reports which effect/
                               brightness commands the firmware accepts
-    razer-tray.exe --polltest [pid]
+    snake.exe --polltest [pid]
                               polling-rate code sweep: writes each candidate
                               rate code and reads the device back, settling
                               the true code map from evidence (restores 1 kHz)
-    razer-tray.exe --apply    one-shot: connect, apply config.toml settings, exit
-    razer-tray.exe --help     this help
+    snake.exe --apply    one-shot: connect, apply config.toml settings, exit
+    snake.exe --help     this help
 
 CONFIG:
-    %APPDATA%\razer-tray\config.toml   (created with defaults on first run)
+    %APPDATA%\snake\config.toml   (created with defaults on first run)
 
 TYPICAL FLOW:
-    1. razer-tray.exe --probe     -> note VID:PID + working transaction id
+    1. snake.exe --probe     -> note VID:PID + working transaction id
     2. edit config.toml           -> pin PIDs / quirks under [device_overrides]
-    3. razer-tray.exe --apply     -> verify settings stick
-    4. razer-tray.exe             -> run in tray
+    3. snake.exe --apply     -> verify settings stick
+    4. snake.exe             -> run in tray
 
 TRAY MENU (right-click the icon):
     The menu only offers what the connected devices support: DPI presets up to
@@ -346,7 +347,7 @@ fn run() -> Result<()> {
     {
         use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
         use windows_sys::Win32::System::Threading::CreateMutexW;
-        let name: Vec<u16> = "Local\\razer-tray-single-instance"
+        let name: Vec<u16> = "Local\\snake-single-instance"
             .encode_utf16()
             .chain(std::iter::once(0))
             .collect();

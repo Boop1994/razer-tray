@@ -24,6 +24,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WNDPROC, SW_HIDE, SW_RESTORE, SW_SHOW, WM_CLOSE, WM_QUIT,
 };
 
+use crate::audio;
 use crate::equalizer;
 use crate::remap;
 use crate::tray::{self, AppState, ID_RGB, RGB_MODES};
@@ -81,6 +82,11 @@ pub struct Snapshot {
     pub back: String,
     pub forward: String,
     pub dark: bool,
+    /// Connected mouse / keyboard names for the "Detected devices" panel.
+    pub mouse_name: String,
+    pub kb_name: String,
+    /// Friendly name of the Windows default output device (Speakers card).
+    pub spk_name: String,
 }
 
 impl Default for Snapshot {
@@ -106,6 +112,9 @@ impl Default for Snapshot {
             back: "none".into(),
             forward: "none".into(),
             dark: false,
+            mouse_name: String::new(),
+            kb_name: String::new(),
+            spk_name: String::new(),
         }
     }
 }
@@ -166,6 +175,11 @@ pub fn publish(state: &AppState) {
         _ => tray::POLL_RATES.to_vec(),
     };
     s.snap = state.snap_tap;
+    let (mn, kn) = state.bus.names_by_kind();
+    s.mouse_name = mn.map(|n| n.strip_prefix("Razer ").unwrap_or(&n).to_string()).unwrap_or_default();
+    s.kb_name = kn.map(|n| n.strip_prefix("Razer ").unwrap_or(&n).to_string()).unwrap_or_default();
+    // Cached ~10 s inside audio.rs, so this is cheap on the 100 ms loop.
+    s.spk_name = audio::default_output_name().unwrap_or_default();
     s.keep = state.keep_awake;
     s.startup = state.startup;
     let mode = state.active_rgb.unwrap_or(state.cfg.rgb_mode);
@@ -191,7 +205,7 @@ pub fn publish(state: &AppState) {
             .append(true)
             .open(std::env::temp_dir().join("rt-gui-status.log"))
         {
-            let _ = writeln!(f, "{}", s.status);
+            let _ = writeln!(f, "{} | spk={}", s.status, s.spk_name);
         }
     }
 }
@@ -235,9 +249,9 @@ fn build_window(event_loop: &tao::event_loop::EventLoop<()>) -> Option<tao::wind
     use tao::platform::windows::WindowExtWindows;
     let sw = unsafe { GetSystemMetrics(0) } as f64;
     let sh = unsafe { GetSystemMetrics(1) } as f64;
-    let (w, h) = (780.0f64, 480.0f64);
+    let (w, h) = (780.0f64, 500.0f64);
     let window = tao::window::WindowBuilder::new()
-        .with_title("razer-tray")
+        .with_title("Snake")
         .with_inner_size(LogicalSize::new(w, h))
         .with_position(LogicalPosition::new((sw - w) / 2.0, (sh - h) / 2.0))
         .with_resizable(false)
@@ -282,7 +296,7 @@ fn build_window(event_loop: &tao::event_loop::EventLoop<()>) -> Option<tao::wind
 
 pub fn spawn() {
     let _ = std::thread::Builder::new()
-        .name("razer-tray-gui".to_string())
+        .name("snake-gui".to_string())
         .spawn(|| {
             use tao::platform::windows::{EventLoopBuilderExtWindows, WindowExtWindows};
 

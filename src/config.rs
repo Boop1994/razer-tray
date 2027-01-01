@@ -1,4 +1,4 @@
-//! Persistent TOML config stored at `%APPDATA%\razer-tray\config.toml`.
+//! Persistent TOML config stored at `%APPDATA%\snake\config.toml`.
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -168,7 +168,7 @@ impl Default for Config {
     }
 }
 
-const DEFAULT_TOML: &str = r##"# razer-tray configuration
+const DEFAULT_TOML: &str = r##"# snake configuration
 # Re-apply these settings automatically when the tray app starts.
 apply_on_startup = true
 
@@ -202,7 +202,7 @@ battery_poll_secs = 60
 
 # Equalizer APO preset applied to your speaker (real system-wide EQ).
 # One of: flat | bass-boost | bright | v-shape | vocal | deep-bass
-# Requires Equalizer APO to be installed (the razer-tray installer sets it up).
+# Requires Equalizer APO to be installed (the snake installer sets it up).
 eq_preset = "flat"
 
 # Substring of the speaker's Windows device name that the EQ targets.
@@ -256,11 +256,47 @@ crc_from = 2
 #   mako-x-speakers           (PID 0x05AD — audio-only, no HID control surface)
 "##;
 
+/// v1.5 rebrand: the config dir moved from `%APPDATA%\razer-tray` to
+/// `%APPDATA%\snake`. Carry the user's settings over once, and drop the
+/// stale startup entry left behind by the old name.
+fn migrate_from_razer_tray() {
+    let appdata = match std::env::var_os("APPDATA") {
+        Some(a) => a,
+        None => return,
+    };
+    let old = PathBuf::from(&appdata).join("razer-tray").join("config.toml");
+    if let Ok(new) = Config::path() {
+        if old.exists() && !new.exists() {
+            if let Some(parent) = new.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let _ = fs::copy(&old, &new);
+        }
+    }
+    // Remove the old Run-key entry so only the renamed exe autostarts.
+    use windows_sys::Win32::System::Registry::*;
+    unsafe {
+        let mut hkey = std::ptr::null_mut();
+        if RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            wide(RUN_SUBKEY).as_ptr(),
+            0,
+            KEY_WRITE,
+            &mut hkey,
+        ) == 0
+            && !hkey.is_null()
+        {
+            RegDeleteValueW(hkey, wide("razer-tray").as_ptr());
+            RegCloseKey(hkey);
+        }
+    }
+}
+
 impl Config {
     pub fn path() -> Result<PathBuf> {
         let appdata = std::env::var_os("APPDATA")
             .context("APPDATA environment variable not set")?;
-        Ok(PathBuf::from(appdata).join("razer-tray").join("config.toml"))
+        Ok(PathBuf::from(appdata).join("snake").join("config.toml"))
     }
 
     /// Directory holding config.toml (and probe reports).
@@ -273,6 +309,7 @@ impl Config {
 
     /// Load config, writing a commented default file on first run.
     pub fn load() -> Result<Self> {
+        migrate_from_razer_tray();
         let path = Self::path()?;
         if !path.exists() {
             if let Some(parent) = path.parent() {
@@ -444,7 +481,7 @@ impl Config {
 // ---------------------------------------------------------------------------
 
 const RUN_SUBKEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const RUN_VALUE: &str = "razer-tray";
+const RUN_VALUE: &str = "snake";
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()

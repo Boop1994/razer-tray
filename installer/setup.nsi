@@ -1,7 +1,7 @@
-; razer-tray setup wizard (NSIS 2.51)
+; snake setup wizard (NSIS 2.51)
 ;
 ; One package that installs everything:
-;   - razer-tray.exe (the tray app) into %LOCALAPPDATA%\Programs\razer-tray
+;   - snake.exe (the tray app) into %LOCALAPPDATA%\Programs\snake
 ;   - Equalizer APO (bundled, silent) so the equalizer presets work
 ;   - the EQ base config + flat preset in Equalizer APO's config folder
 ;   - desktop / start-menu shortcuts and run-at-startup
@@ -16,21 +16,21 @@
 !include "nsDialogs.nsh"
 
 ; Blue three-snake mark for the installer exe, wizard pages and uninstaller.
-; Shortcuts inherit it from razer-tray.exe (icon resource embedded via build.rs).
+; Shortcuts inherit it from snake.exe (icon resource embedded via build.rs).
 Icon "..\assets\icon.ico"
 !define MUI_ICON "..\assets\icon.ico"
 !define MUI_UNICON "..\assets\icon.ico"
 
-Name "razer-tray"
-OutFile "..\dist\razer-tray-setup.exe"
-InstallDir "$LOCALAPPDATA\Programs\razer-tray"
+Name "Snake"
+OutFile "..\dist\snake-setup.exe"
+InstallDir "$LOCALAPPDATA\Programs\snake"
 RequestExecutionLevel admin
 
-VIProductVersion "1.4.0.0"
-VIAddVersionKey "ProductName" "razer-tray"
-VIAddVersionKey "ProductVersion" "1.4.0.0"
-VIAddVersionKey "FileVersion" "1.4.0.0"
-VIAddVersionKey "FileDescription" "razer-tray setup (Razer tray app + Equalizer APO)"
+VIProductVersion "1.5.0.0"
+VIAddVersionKey "ProductName" "Snake"
+VIAddVersionKey "ProductVersion" "1.5.0.0"
+VIAddVersionKey "FileVersion" "1.5.0.0"
+VIAddVersionKey "FileDescription" "Snake setup (tray app for Razer devices + Equalizer APO)"
 VIAddVersionKey "LegalCopyright" "MIT"
 VIAddVersionKey "Comments" "Bundles Equalizer APO (sourceforge.net/projects/equalizerapo)"
 
@@ -46,7 +46,7 @@ Var USE_GUI
 Var DIALOG_GUI_RADIO
 Var DIALOG_GUI_TRAY
 
-!define MUI_WELCOMEPAGE_TEXT "This wizard installs razer-tray, a small tray app for your Razer devices.$\r$\n$\r$\nOn the next screen you can choose whether to also install the bundled Equalizer APO audio engine - it is only needed for the Equalizer presets in the tray menu.$\r$\n$\r$\nClick Next to continue."
+!define MUI_WELCOMEPAGE_TEXT "This wizard installs snake, a small tray app for your Razer devices.$\r$\n$\r$\nOn the next screen you can choose whether to also install the bundled Equalizer APO audio engine - it is only needed for the Equalizer presets in the tray menu.$\r$\n$\r$\nClick Next to continue."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom APOOptionsPage APOOptionsPageLeave
@@ -124,7 +124,7 @@ Section "Install" SecMain
     ; Stop a running instance so its exe is not locked when we overwrite it.
     ExecWait '"$INSTDIR\rt-helper.exe" kill-tray'
 
-    File "..\target\release\razer-tray.exe"
+    File "..\target\release\snake.exe"
 
     ; The WebView2 GUI imports WebView2Loader.dll (shipped with the app;
     ; the Edge runtime itself is preinstalled on Windows 11).
@@ -176,7 +176,7 @@ Section "Install" SecMain
         StrCpy $APOROOT "${APO_X86}"
         Goto apo_done
         apo_missing:
-        MessageBox MB_OK|MB_ICONEXCLAMATION "Equalizer APO could not be installed. razer-tray itself is still installed, but the equalizer will not work until Equalizer APO is installed manually (sourceforge.net/projects/equalizerapo)."
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Equalizer APO could not be installed. snake itself is still installed, but the equalizer will not work until Equalizer APO is installed manually (sourceforge.net/projects/equalizerapo)."
         StrCpy $APOROOT ""
 
     apo_done:
@@ -187,9 +187,13 @@ Section "Install" SecMain
     ; ------------------------------------------------------------------
     ; iconfile must be the EXE — passing the install FOLDER makes Explorer
     ; fall back to the generic blank icon (user report 2026-12-29)
-    CreateShortcut "$DESKTOP\razer-tray.lnk" "$INSTDIR\razer-tray.exe" "" "$INSTDIR\razer-tray.exe"
-    CreateShortcut "$SMPROGRAMS\razer-tray.lnk" "$INSTDIR\razer-tray.exe" "" "$INSTDIR\razer-tray.exe"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "razer-tray" "$INSTDIR\razer-tray.exe"
+    CreateShortcut "$DESKTOP\snake.lnk" "$INSTDIR\snake.exe" "" "$INSTDIR\snake.exe"
+    CreateShortcut "$SMPROGRAMS\snake.lnk" "$INSTDIR\snake.exe" "" "$INSTDIR\snake.exe"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "snake" "$INSTDIR\snake.exe"
+    ; v1.5 rebrand: drop the old name's autostart + shortcuts so only Snake runs.
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "razer-tray"
+    Delete "$DESKTOP\razer-tray.lnk"
+    Delete "$SMPROGRAMS\razer-tray.lnk"
 
     ; ------------------------------------------------------------------
     ; 4. Equalizer APO wiring (skipped when APO is absent)
@@ -216,8 +220,8 @@ Section "Install" SecMain
     ; Keep a backup of a config.txt that is not ours.
     IfFileExists "$CFGDIR\config.txt" cfg_backup cfg_nobackup
     cfg_backup:
-        Delete "$CFGDIR\config.txt.pre-razer-tray.bak"
-        Rename "$CFGDIR\config.txt" "$CFGDIR\config.txt.pre-razer-tray.bak"
+        Delete "$CFGDIR\config.txt.pre-snake.bak"
+        Rename "$CFGDIR\config.txt" "$CFGDIR\config.txt.pre-snake.bak"
     cfg_nobackup:
 
     ; Base config + the flat preset (same bytes the tray app would write).
@@ -248,28 +252,28 @@ Section "Install" SecMain
     ; ------------------------------------------------------------------
     ; 5. Launch the tray (via explorer so it runs at normal integrity)
     ; ------------------------------------------------------------------
-    Exec '"$WINDIR\explorer.exe" "$INSTDIR\razer-tray.exe"'
+    Exec '"$WINDIR\explorer.exe" "$INSTDIR\snake.exe"'
 
     ; ------------------------------------------------------------------
     ; 6. Uninstaller + Programs and Features entry
     ; ------------------------------------------------------------------
-    WriteUninstaller "$INSTDIR\Uninstall razer-tray.exe"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayName" "razer-tray"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayVersion" "1.4.0.0"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "Publisher" "razer-tray"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "InstallLocation" "$INSTDIR"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "DisplayIcon" "$INSTDIR\razer-tray.exe"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray" "UninstallString" '"$INSTDIR\Uninstall razer-tray.exe"'
+    WriteUninstaller "$INSTDIR\Uninstall snake.exe"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake" "DisplayName" "snake"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake" "DisplayVersion" "1.5.0.0"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake" "Publisher" "snake"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake" "InstallLocation" "$INSTDIR"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake" "DisplayIcon" "$INSTDIR\snake.exe"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake" "UninstallString" '"$INSTDIR\Uninstall snake.exe"'
 
 SectionEnd
 
 Section "Uninstall"
     ExecWait '"$INSTDIR\rt-helper.exe" kill-tray'
-    Delete "$DESKTOP\razer-tray.lnk"
-    Delete "$SMPROGRAMS\razer-tray.lnk"
-    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "razer-tray"
-    DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\razer-tray"
-    Delete "$INSTDIR\razer-tray.exe"
+    Delete "$DESKTOP\snake.lnk"
+    Delete "$SMPROGRAMS\snake.lnk"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "snake"
+    DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake"
+    Delete "$INSTDIR\snake.exe"
     Delete "$INSTDIR\WebView2Loader.dll"
     Delete "$INSTDIR\rt-helper.exe"
     RMDir "$INSTDIR"

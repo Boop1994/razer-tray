@@ -1,4 +1,4 @@
-# Hidden dev aid: screenshot the razer-tray GUI window to a PNG.
+# Hidden dev aid: screenshot the snake GUI window to a PNG.
 $ErrorActionPreference = "Stop"
 Add-Type -TypeDefinition @'
 using System;
@@ -10,14 +10,30 @@ public class Win {
     public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
+    public static extern int GetWindowThreadProcessId(IntPtr hWnd, out int pid);
+    [DllImport("kernel32.dll")]
+    public static extern int GetCurrentThreadId();
+    [DllImport("user32.dll")]
+    public static extern bool AttachThreadInput(int a, int b, bool attach);
+    public static void Raise(IntPtr hWnd) {
+        int pid = 0;
+        int fg = GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+        int me = GetCurrentThreadId();
+        AttachThreadInput(me, fg, true);
+        SetForegroundWindow(hWnd);
+        AttachThreadInput(me, fg, false);
+    }
 }
 '@ -ReferencedAssemblies System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-$p = Get-Process razer-tray -ErrorAction Stop
+$p = Get-Process snake -ErrorAction Stop
 $h = $p.MainWindowHandle
 Write-Host "hwnd: $h"
 if ($h -eq 0) { Write-Host "no window"; exit 1 }
-[void][Win]::SetForegroundWindow($h)
+[Win]::Raise($h)
 Start-Sleep -Milliseconds 400
 $r = New-Object Win+RECT
 [void][Win]::GetWindowRect($h, [ref]$r)

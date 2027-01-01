@@ -210,7 +210,7 @@ fn eq_status_label(state: &AppState) -> String {
             None => "Equalizer APO ready".to_string(),
         }
     } else {
-        "Equalizer APO not set up — run the razer-tray installer".to_string()
+        "Equalizer APO not set up — run the Snake installer".to_string()
     }
 }
 
@@ -456,7 +456,7 @@ fn refresh_tooltip(tray: &TrayIcon, state: &AppState) {
         .active_poll
         .map_or("n/a".to_string(), |h| format!("{h} Hz"));
     let tip = format!(
-        "razer-tray — {name}\nBattery {bat}  ·  DPI {dpi}  ·  Polling {poll}"
+        "Snake — {name}\nBattery {bat}  ·  DPI {dpi}  ·  Polling {poll}"
     );
     let _ = tray.set_tooltip(Some(tip));
 }

@@ -183,7 +183,7 @@ pub struct DeviceProfile {
 }
 
 /// Built-in table. PIDs marked `UNCONFIRMED` are placeholders — run
-/// `razer-tray --probe`, then pin the real PID via
+/// `snake --probe`, then pin the real PID via
 /// `[device_overrides."<key>"] pid = 0x....` in config.toml.
 pub const BUILT_IN_DEVICES: &[DeviceProfile] = &[
     DeviceProfile {
@@ -825,6 +825,22 @@ impl RazerBus {
         names_locked(&self.inner.lock().unwrap())
     }
 
+    /// Display names of the connected mouse and keyboard (first of each kind),
+    /// for the GUI's "Detected devices" panel. `None` = nothing of that kind.
+    pub fn names_by_kind(&self) -> (Option<String>, Option<String>) {
+        let inner = self.inner.lock().unwrap();
+        let mut mouse: Option<&str> = None;
+        let mut kb: Option<&str> = None;
+        for c in &inner.conns {
+            match c.profile.kind {
+                DeviceKind::Mouse if mouse.is_none() => mouse = Some(c.profile.name),
+                DeviceKind::Keyboard if kb.is_none() => kb = Some(c.profile.name),
+                _ => {}
+            }
+        }
+        (mouse.map(str::to_string), kb.map(str::to_string))
+    }
+
     pub fn connected(&self) -> bool {
         !self.inner.lock().unwrap().conns.is_empty()
     }
@@ -1198,7 +1214,7 @@ impl RazerBus {
         })
     }
 
-    /// Polling-rate code sweep (`razer-tray --polltest [pid]`).
+    /// Polling-rate code sweep (`snake --polltest [pid]`).
     ///
     /// Writes each candidate rate code in turn, then reads the device back and
     /// dumps the raw response — this settles the true set/get code map on the
@@ -1207,7 +1223,7 @@ impl RazerBus {
     /// Restores the device to 1 kHz at the end so the sweep is self-cleaning.
     pub fn poll_sweep_lines(&self, pid_filter: Option<u16>) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        out.push("razer-tray polling-rate code sweep".into());
+        out.push("snake polling-rate code sweep".into());
         out.push("------------------------------------".into());
         if let Err(e) = self.connect_first() {
             out.push(format!("connect failed: {e}"));
@@ -1729,7 +1745,7 @@ const PROBE_DISCOVER_BUDGET: Duration = Duration::from_millis(500);
 /// file from the tray ("Device scan" menu item).
 pub fn probe_lines() -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    out.push("razer-tray device scan  (read-only, VID 0x1532)".into());
+    out.push("snake device scan  (read-only, VID 0x1532)".into());
     out.push("-------------------------------------------".into());
     let ifaces = match enumerate_razer_interfaces() {
         Ok(v) => v,
@@ -1901,13 +1917,13 @@ pub fn probe_lines() -> Vec<String> {
     }
 
     out.push(String::new());
-    out.push("Done. If a PID was wrong/missing, edit %APPDATA%\\razer-tray\\config.toml:".into());
+    out.push("Done. If a PID was wrong/missing, edit %APPDATA%\\snake\\config.toml:".into());
     out.push("  [device_overrides.\"<profile-key>\"]".into());
     out.push("  pid = 0x....   transaction_id = 0x..".into());
     out
 }
 
-/// Console entry point for `razer-tray --probe`.
+/// Console entry point for `snake --probe`.
 pub fn run_probe() -> Result<()> {
     for line in probe_lines() {
         println!("{line}");
@@ -1915,7 +1931,7 @@ pub fn run_probe() -> Result<()> {
     Ok(())
 }
 
-/// Lighting-command sweep (`razer-tray --fxtest [pid]`).
+/// Lighting-command sweep (`snake --fxtest [pid]`).
 ///
 /// Probes a bounded list of effect/brightness variants on one device and
 /// reports exactly what the firmware answers. Every write in this sweep
@@ -1924,7 +1940,7 @@ pub fn run_probe() -> Result<()> {
 /// implements (class 0x03 legacy vs 0x0F extended matrix vs neither).
 pub fn fx_sweep_lines(pid_filter: Option<u16>, crc_from: u8) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    out.push("razer-tray lighting command sweep".into());
+    out.push("snake lighting command sweep".into());
     out.push("-----------------------------------".into());
 
     let ifaces = match enumerate_razer_interfaces() {

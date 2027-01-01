@@ -1,8 +1,8 @@
 [package]
-name = "razer-tray"
-version = "1.4.0"
+name = "snake"
+version = "1.5.0"
 edition = "2021"
-description = "Lightweight zero-dependency-on-Synapse Razer USB HID tray utility for Windows 11"
+description = "Snake — lightweight Windows tray app that controls Razer peripherals directly over USB HID (no Synapse)"
 license = "MIT"
 
 [dependencies]
@@ -38,6 +38,18 @@ anyhow = "1"
 # tao window; the tray itself stays native (tray-icon + muda above).
 wry = "0.58"
 tao = "0.38"
+
+# Core Audio device enumeration: read the friendly name of the Windows default
+# output device ("Speakers (Realtek(R) Audio)") for the GUI Speakers card.
+# The `windows` crate is already in the tree via wry/tao; this only switches
+# on the feature modules we need, so no new compile-time cost beyond them.
+windows = { version = "0.62", features = [
+    "Win32_Foundation",              # PROPERTYKEY
+    "Win32_Media_Audio",             # IMMDeviceEnumerator / IMMDevice
+    "Win32_System_Com",              # CoCreateInstance / STGM
+    "Win32_System_Variant",          # PROPVARIANT layout
+    "Win32_UI_Shell_PropertiesSystem", # IPropertyStore
+] }
 
 [profile.release]
 opt-level = "z"      # optimise for binary size (zero-bloat)

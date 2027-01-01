@@ -24,7 +24,7 @@ public class Click {
     }
 }
 '@
-$p = Get-Process razer-tray -ErrorAction Stop
+$p = Get-Process snake -ErrorAction Stop
 $h = $p.MainWindowHandle
 if ($h -eq 0) { Write-Host "no window"; exit 1 }
 [void][Click]::SetForegroundWindow($h)
