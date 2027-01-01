@@ -764,7 +764,13 @@ fn handle_action(
                 state.status = match res {
                     Ok(()) => {
                         state.active_rgb = Some(mode);
-                        format!("RGB set to {}", mode.as_str())
+                        // Remember the effect as the startup default so a
+                        // restart doesn't drop back to the file default.
+                        let saved = match state.cfg.save_rgb_mode(mode) {
+                            Ok(()) => String::new(),
+                            Err(e) => format!(" (config not saved: {e})"),
+                        };
+                        format!("RGB set to {}{saved}", mode.as_str())
                     }
                     Err(e) => format!("set RGB failed: {e}"),
                 };
