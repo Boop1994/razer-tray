@@ -26,10 +26,10 @@ OutFile "..\dist\snake-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\snake"
 RequestExecutionLevel admin
 
-VIProductVersion "1.5.0.0"
+VIProductVersion "1.5.1.0"
 VIAddVersionKey "ProductName" "Snake"
-VIAddVersionKey "ProductVersion" "1.5.0.0"
-VIAddVersionKey "FileVersion" "1.5.0.0"
+VIAddVersionKey "ProductVersion" "1.5.1.0"
+VIAddVersionKey "FileVersion" "1.5.1.0"
 VIAddVersionKey "FileDescription" "Snake setup (tray app for Razer devices + Equalizer APO)"
 VIAddVersionKey "LegalCopyright" "MIT"
 VIAddVersionKey "Comments" "Bundles Equalizer APO (sourceforge.net/projects/equalizerapo)"
@@ -259,7 +259,7 @@ Section "Install" SecMain
     ; ------------------------------------------------------------------
     WriteUninstaller "$INSTDIR\Uninstall snake.exe"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake" "DisplayName" "snake"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake" "DisplayVersion" "1.5.0.0"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake" "DisplayVersion" "1.5.1.0"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake" "Publisher" "snake"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake" "InstallLocation" "$INSTDIR"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\snake" "DisplayIcon" "$INSTDIR\snake.exe"
