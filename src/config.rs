@@ -425,6 +425,17 @@ impl Config {
         ])
     }
 
+    /// Persist the chosen RGB effect in place (same comment-preserving way as
+    /// colour and brightness), so the tray/GUI selection is remembered across
+    /// restarts instead of falling back to the file default.
+    pub fn save_rgb_mode(&mut self, mode: RgbMode) -> Result<()> {
+        self.rgb_mode = mode;
+        self.write_lines(&[(
+            "rgb_mode",
+            format!("rgb_mode = \"{}\"", mode.as_str()),
+        )])
+    }
+
     /// Persist the RGB brightness in place (the GUI's brightness slider).
     pub fn save_rgb_brightness(&mut self, pct: u8) -> Result<()> {
         self.rgb_brightness = pct;
@@ -545,4 +556,32 @@ pub fn set_startup_enabled(on: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The tray/GUI lighting choice must persist: `save_rgb_mode` rewrites the
+    /// `rgb_mode` line in place so comments (and every other key) survive.
+    #[test]
+    fn save_rgb_mode_rewrites_in_place_and_keeps_comments() {
+        let dir = std::env::temp_dir().join("snake-config-test");
+        let _ = std::fs::create_dir_all(&dir);
+        std::env::set_var("APPDATA", &dir); // point the config at a scratch dir
+        let path = Config::path().unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            "# my comments\nrgb_mode = \"wave\"\nrgb_color = \"#FF0000\"\n",
+        )
+        .unwrap();
+        let mut cfg = Config::load().unwrap();
+        cfg.save_rgb_mode(RgbMode::Reactive).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("rgb_mode = \"reactive\""), "{text}");
+        assert!(text.contains("# my comments"), "{text}");
+        assert!(text.contains("rgb_color = \"#FF0000\""), "{text}");
+        assert_eq!(cfg.rgb_mode, RgbMode::Reactive);
+    }
 }
